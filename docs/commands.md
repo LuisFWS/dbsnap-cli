@@ -142,6 +142,9 @@ shown in the computer's local timezone. After an interactive list or completed
 operation, the user can choose `Back to main menu` or `Exit DBS`; the direct
 command exits normally after printing.
 
+Snapshot lists and snapshot selectors used by restore or delete are ordered
+from newest to oldest.
+
 ## `dbs delete`
 
 ```bash

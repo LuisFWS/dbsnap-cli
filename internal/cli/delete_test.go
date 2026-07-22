@@ -69,6 +69,18 @@ func TestHumanizeBytes(t *testing.T) {
 	require.Equal(t, "75.4 MB", humanizeBytes(79_085_773))
 }
 
+func TestSortSnapshotsNewestFirst(t *testing.T) {
+	records := []snapshot.Record{
+		{Path: "old.sql", Metadata: snapshot.Metadata{CreatedAt: time.Date(2026, 7, 22, 18, 24, 0, 0, time.UTC)}},
+		{Path: "new.sql", Metadata: snapshot.Metadata{CreatedAt: time.Date(2026, 7, 22, 18, 55, 0, 0, time.UTC)}},
+		{Path: "middle.sql", Metadata: snapshot.Metadata{CreatedAt: time.Date(2026, 7, 22, 18, 49, 0, 0, time.UTC)}},
+	}
+
+	sortSnapshotsNewestFirst(records)
+
+	require.Equal(t, []string{"new.sql", "middle.sql", "old.sql"}, []string{records[0].Path, records[1].Path, records[2].Path})
+}
+
 func saveTestSnapshot(t *testing.T, root, projectIDValue, profile, database string) snapshot.Record {
 	t.Helper()
 	dump := filepath.Join(t.TempDir(), "dump.sql")

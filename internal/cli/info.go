@@ -48,9 +48,7 @@ func (runtime *Runtime) runList(requestedProject string) error {
 		}
 	}
 	records = filtered
-	sort.Slice(records, func(left, right int) bool {
-		return records[left].Metadata.CreatedAt.After(records[right].Metadata.CreatedAt)
-	})
+	sortSnapshotsNewestFirst(records)
 	projectLabel := projectIDValue
 	if projectLabel == "" {
 		projectLabel = "all projects"
@@ -68,6 +66,17 @@ func (runtime *Runtime) runList(requestedProject string) error {
 		printSnapshotRecord(runtime, record)
 	}
 	return nil
+}
+
+func sortSnapshotsNewestFirst(records []snapshot.Record) {
+	sort.SliceStable(records, func(left, right int) bool {
+		leftCreated := records[left].Metadata.CreatedAt
+		rightCreated := records[right].Metadata.CreatedAt
+		if leftCreated.Equal(rightCreated) {
+			return records[left].Path > records[right].Path
+		}
+		return leftCreated.After(rightCreated)
+	})
 }
 
 func printSnapshotRecord(runtime *Runtime, record snapshot.Record) {

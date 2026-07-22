@@ -386,6 +386,7 @@ func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue s
 	if err != nil {
 		return err
 	}
+	sortSnapshotsNewestFirst(records)
 	if len(records) == 0 {
 		return errors.New("no snapshots are available to restore")
 	}
@@ -434,6 +435,7 @@ func (runtime *Runtime) interactiveDeleteSnapshot(projectIDValue string) error {
 	if err != nil {
 		return err
 	}
+	sortSnapshotsNewestFirst(records)
 	choices := make([]ui.Choice, 0, len(records)+1)
 	for _, record := range records {
 		if record.Metadata.Project != projectIDValue {
