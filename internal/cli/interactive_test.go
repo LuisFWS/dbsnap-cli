@@ -90,15 +90,51 @@ func TestInteractiveNextStepCanExitDBS(t *testing.T) {
 	require.ErrorIs(t, runtime.interactiveNextStep(), errInteractiveExit)
 }
 
-func TestSnapshotMenuNamesItsBackDestination(t *testing.T) {
+func TestSnapshotMenuSeparatesAvailableRestoreDestinations(t *testing.T) {
+	root, _ := configuredLaravelProject(t)
 	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+	var labels []string
 	runtime.Choose = func(title string, choices []ui.Choice) (string, error) {
 		require.Equal(t, "Snapshots", title)
+		for _, choice := range choices {
+			labels = append(labels, choice.Label)
+		}
 		require.Equal(t, "← Back to main menu", choices[len(choices)-1].Label)
 		return interactiveBack, nil
 	}
 
 	require.NoError(t, runtime.interactiveSnapshots(context.Background()))
+	require.Contains(t, labels, "Restore to current local database")
+	require.NotContains(t, labels, "Restore to saved connection")
+}
+
+func TestSnapshotMenuOffersSavedConnectionRestoreSeparately(t *testing.T) {
+	root, _ := configuredLaravelProject(t)
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	effective, err := config.Load(path, "")
+	require.NoError(t, err)
+	projectEntry := effective.Global.Projects["mx2"]
+	projectEntry.Connections = map[string]config.ConnectionProfile{
+		"production": {URL: "mysql://user:secret@host/mx2"},
+	}
+	effective.Global.Projects["mx2"] = projectEntry
+	require.NoError(t, config.WriteGlobal(path, effective.Global))
+
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+	var labels []string
+	runtime.Choose = func(_ string, choices []ui.Choice) (string, error) {
+		for _, choice := range choices {
+			labels = append(labels, choice.Label)
+		}
+		return interactiveBack, nil
+	}
+
+	require.NoError(t, runtime.interactiveSnapshots(context.Background()))
+	require.Contains(t, labels, "Restore to current local database")
+	require.Contains(t, labels, "Restore to saved connection")
 }
 
 func TestProjectSelectorPlacesCurrentProjectFirst(t *testing.T) {

@@ -12,7 +12,7 @@ dbs
 When the current project is not initialized, the first action is
 `Configure current project`. Otherwise, the main menu contains:
 
-1. Snapshots: List, Create, Restore, or Delete.
+1. Snapshots: List, Create, Restore locally, Restore to a saved connection, or Delete.
 2. Synchronize remote to local.
 3. Connections.
 4. Switch project.
@@ -43,6 +43,10 @@ The interactive interface uses distinct visual states for context, equivalent
 commands, successful changes, informational results, and errors.
 
 The same safety policies are used by the menu and direct commands.
+
+Local and saved-connection restores are separate snapshot submenu actions. Each
+option appears only when its destination is available, and the workflow does
+not ask the user to mix destination types in a shared selector.
 
 ## `dbs init`
 

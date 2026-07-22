@@ -227,7 +227,12 @@ When the detected project has not been initialized, `Configure current project`
 is the first action. After initialization, the normal order is Snapshots,
 Synchronize, Connections, Switch project, Configure, and Diagnostics. A saved
 connection is not required to snapshot the detected local database. Snapshots
-opens List, Create, Restore, and Delete.
+opens List, Create, destination-specific Restore actions, and Delete.
+
+Restore destinations are separate submenu actions. `Restore to current local
+database` appears only when the active project has a detected local database;
+`Restore to saved connection` appears only when that project has saved
+connections. DBS never mixes local and saved destinations in the same prompt.
 
 When DBS starts inside a configured project, that project becomes active
 automatically. The menu header shows its directory, default saved connection,

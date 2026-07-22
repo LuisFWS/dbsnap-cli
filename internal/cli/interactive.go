@@ -95,18 +95,32 @@ func (runtime *Runtime) requireInteractiveProject() (string, error) {
 }
 
 func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
-	action, err := runtime.choose("Snapshots", []ui.Choice{
-		{Label: "List snapshots", Value: "list"},
-		{Label: "Create snapshot", Value: "create"},
-		{Label: "Restore snapshot", Value: "restore"},
-		{Label: "Delete snapshot", Value: "delete"},
-		{Label: "← Back to main menu", Value: interactiveBack},
-	})
-	if err != nil || action == interactiveBack {
-		return err
-	}
 	projectIDValue, err := runtime.requireInteractiveProject()
 	if err != nil {
+		return err
+	}
+	env, err := runtime.environmentForProject(projectIDValue)
+	if err != nil {
+		return err
+	}
+	choices := []ui.Choice{
+		{Label: "List snapshots", Value: "list"},
+		{Label: "Create snapshot", Value: "create"},
+	}
+	if env.context != nil {
+		if _, err := runtime.resolveLocal(env); err == nil {
+			choices = append(choices, ui.Choice{Label: "Restore to current local database", Value: "restore-local"})
+		}
+	}
+	if len(env.effective.Connections) > 0 {
+		choices = append(choices, ui.Choice{Label: "Restore to saved connection", Value: "restore-connection"})
+	}
+	choices = append(choices,
+		ui.Choice{Label: "Delete snapshot", Value: "delete"},
+		ui.Choice{Label: "← Back to main menu", Value: interactiveBack},
+	)
+	action, err := runtime.choose("Snapshots", choices)
+	if err != nil || action == interactiveBack {
 		return err
 	}
 	switch action {
@@ -119,8 +133,10 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 		return runtime.interactiveNextStep()
 	case "create":
 		return runtime.interactiveCreateSnapshot(ctx, projectIDValue)
-	case "restore":
-		return runtime.interactiveRestore(ctx, projectIDValue)
+	case "restore-local":
+		return runtime.interactiveRestore(ctx, projectIDValue, false)
+	case "restore-connection":
+		return runtime.interactiveRestore(ctx, projectIDValue, true)
 	case "delete":
 		return runtime.interactiveDeleteSnapshot(projectIDValue)
 	default:
@@ -361,7 +377,7 @@ func (runtime *Runtime) interactiveCreateSnapshot(ctx context.Context, projectID
 	})
 }
 
-func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue string) error {
+func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue string, toConnection bool) error {
 	env, err := runtime.environmentForProject(projectIDValue)
 	if err != nil {
 		return err
@@ -390,15 +406,10 @@ func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue s
 		return err
 	}
 
-	destinations := []ui.Choice{{Label: "Remote project connection", Value: "remote"}, {Label: "← Back", Value: interactiveBack}}
-	if env.context != nil {
-		destinations = append([]ui.Choice{{Label: "Current local database", Value: "local"}}, destinations...)
-	}
-	destination, err := runtime.choose("Select the restore destination", destinations)
-	if err != nil || destination == interactiveBack {
-		return err
-	}
-	if destination == "local" {
+	if !toConnection {
+		if env.context == nil {
+			return fmt.Errorf("project %q is not the current local project", projectIDValue)
+		}
 		runtime.announceDirectCommand("dbs", "restore", path)
 		return runtime.interactiveChanged("Snapshot restored to the local database", func() error {
 			return runtime.runRestore(ctx, path, "", "", false)
