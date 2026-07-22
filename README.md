@@ -210,11 +210,22 @@ name. `--yes` never bypasses those remote gates.
 
 Run `dbs` without arguments to open the interactive menu.
 
+The main menu is a complete guided interface. It provides nested navigation for
+connections and configuration, lets you select available projects, profiles,
+and snapshots, and returns to the main menu after each action. Before executing
+an action, it prints the equivalent non-interactive command:
+
+```text
+Direct command: dbs snapshot production --project my-app
+```
+
+Connection URLs and passwords are never included in that command.
+
 ## Command list
 
 | Command | Purpose |
 | --- | --- |
-| `dbs` | Open the seven-action interactive menu. |
+| `dbs` | Open the complete interactive menu and show equivalent direct commands. |
 | `dbs init` | Detect and register the current supported project. |
 | `dbs pull [profile]` | Snapshot a remote profile and restore it locally. |
 | `dbs pull [profile] --yes` | Skip only the local restore confirmation. |
@@ -234,6 +245,9 @@ Run `dbs` without arguments to open the interactive menu.
 | `dbs config set snapshots-dir <dir>` | Set the global snapshot directory. |
 | `dbs config set project-snapshots-dir <dir>` | Set the current project's snapshot directory. |
 | `dbs config set default-source <profile> [--project <project>]` | Set a project's default remote source. |
+| `dbs config set local-resolver auto` | Use automatic local database detection. |
+| `dbs config set local-url-var <name>` | Set the local database URL environment-variable name. |
+| `dbs config set local-driver-var <name>` | Set the local database driver environment-variable name. |
 | `dbs doctor` | Check native clients, 1Password CLI, configuration, and profiles. |
 | `dbs completion <shell>` | Generate completion for Bash, Zsh, Fish, or PowerShell. |
 | `dbs --version` | Display the installed version. |

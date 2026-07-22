@@ -42,7 +42,7 @@ func newConfigCommand(runtime *Runtime) *cobra.Command {
 	var projectIDValue string
 	setCommand := &cobra.Command{
 		Use:   "set <key> <value>",
-		Short: "Set snapshots-dir, project-snapshots-dir, or default-source",
+		Short: "Set a supported global or project configuration value",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runtime.runConfigSet(args[0], args[1], projectIDValue)

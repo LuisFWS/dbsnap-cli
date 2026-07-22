@@ -15,9 +15,14 @@ Opens the interactive menu when stdin is a terminal. The menu contains:
 2. Create snapshot.
 3. Restore snapshot.
 4. List snapshots.
-5. View connections.
-6. Configure project.
+5. Manage connections.
+6. Configure DBS.
 7. Run diagnostics.
+
+Connections and configuration open nested menus. The user can navigate through
+available projects, profiles, and snapshots. After each completed action, DBS
+returns to the main menu. Before executing an action, it prints the equivalent
+direct command without connection URLs or passwords.
 
 The same safety policies are used by the menu and direct commands.
 
@@ -157,6 +162,9 @@ dbs config set snapshots-dir <directory>
 dbs config set project-snapshots-dir <directory>
 dbs config set default-source <profile>
 dbs config set default-source <profile> --project <project>
+dbs config set local-resolver auto
+dbs config set local-url-var <environment-variable>
+dbs config set local-driver-var <environment-variable>
 ```
 
 - `snapshots-dir` updates the private global configuration.
@@ -164,6 +172,8 @@ dbs config set default-source <profile> --project <project>
 - `default-source` selects an existing profile in the detected or explicit
   project. It also migrates a matching profile from the legacy top-level
   configuration when necessary.
+- `local-resolver`, `local-url-var`, and `local-driver-var` update the safe,
+  versionable local resolution settings in `.dbsync.yml`.
 
 ## `dbs doctor`
 

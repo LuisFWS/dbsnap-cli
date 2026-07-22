@@ -144,6 +144,21 @@ func TestConfigSetProjectSnapshotsDirectory(t *testing.T) {
 	require.NotContains(t, string(contents), "local: null")
 }
 
+func TestConfigSetProjectLocalURLVariable(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	require.NoError(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}\n"), 0o600))
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+
+	require.NoError(t, runtime.runConfigSet("local-url-var", "POSTGRES_URL", ""))
+
+	effective, err := config.Load("", filepath.Join(root, ".dbsync.yml"))
+	require.NoError(t, err)
+	require.NotNil(t, effective.Project.Local)
+	require.Equal(t, "POSTGRES_URL", effective.Project.Local.URLVar)
+}
+
 func TestConfigSetProjectDefaultSourceMigratesLegacyConnection(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

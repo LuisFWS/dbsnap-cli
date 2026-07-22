@@ -15,7 +15,7 @@ const (
 	ActionRestore     Action = "restore"
 	ActionList        Action = "list"
 	ActionConnections Action = "connections"
-	ActionInit        Action = "init"
+	ActionConfig      Action = "config"
 	ActionDoctor      Action = "doctor"
 )
 
@@ -29,8 +29,8 @@ var menuItems = []item{
 	{"Create snapshot", ActionSnapshot},
 	{"Restore snapshot", ActionRestore},
 	{"List snapshots", ActionList},
-	{"View connections", ActionConnections},
-	{"Configure project", ActionInit},
+	{"Manage connections", ActionConnections},
+	{"Configure DBS", ActionConfig},
 	{"Run diagnostics", ActionDoctor},
 }
 

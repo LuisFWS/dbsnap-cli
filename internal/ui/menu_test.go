@@ -11,7 +11,7 @@ func TestInteractiveMenuShowsSevenActions(t *testing.T) {
 
 	for _, label := range []string{
 		"Synchronize remote to local", "Create snapshot", "Restore snapshot",
-		"List snapshots", "View connections", "Configure project", "Run diagnostics",
+		"List snapshots", "Manage connections", "Configure DBS", "Run diagnostics",
 	} {
 		require.Contains(t, view, label)
 	}

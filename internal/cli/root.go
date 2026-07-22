@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"context"
+	"fmt"
 	"os"
 
 	"github.com/LuisFWS/dbs/internal/ui"
@@ -25,11 +25,18 @@ func newRootCommand(version string, runtime *Runtime) *cobra.Command {
 			if !ok || !term.IsTerminal(int(input.Fd())) {
 				return nil
 			}
-			action, err := ui.Run(runtime.interactiveSummary())
-			if err != nil {
-				return err
+			for {
+				action, err := ui.Run(runtime.interactiveSummary())
+				if err != nil {
+					return err
+				}
+				if action == "" {
+					return nil
+				}
+				if err := runtime.runInteractiveAction(cmd.Context(), string(action)); err != nil {
+					fmt.Fprintf(runtime.ErrOut, "Error: %v\n\n", err)
+				}
 			}
-			return runtime.runInteractiveAction(context.Background(), string(action))
 		},
 	}
 	cmd.Version = version

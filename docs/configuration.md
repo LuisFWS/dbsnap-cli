@@ -24,11 +24,18 @@ dbs connections remove production
 
 dbs config set snapshots-dir ~/DatabaseBackups
 dbs config set default-source production
+dbs config set local-resolver auto
+dbs config set local-url-var DATABASE_URL
+dbs config set local-driver-var DB_CONNECTION
 ```
 
 The add and edit prompts do not echo the connection value in an interactive
 terminal. The value therefore does not need to appear in shell arguments or
 shell history. Manual YAML editing remains supported.
+
+Running `dbs` without arguments exposes these settings through the guided
+configuration menu. Each selected action also displays its equivalent direct
+command.
 
 ```yaml
 storage:

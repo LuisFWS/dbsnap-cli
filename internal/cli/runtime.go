@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bufio"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -23,12 +22,14 @@ import (
 )
 
 type Runtime struct {
-	In       io.Reader
-	Out      io.Writer
-	ErrOut   io.Writer
-	Getwd    func() (string, error)
-	LookPath func(string) (string, error)
-	reader   *bufio.Reader
+	In          io.Reader
+	Out         io.Writer
+	ErrOut      io.Writer
+	Getwd       func() (string, error)
+	LookPath    func(string) (string, error)
+	Choose      func(string, []ui.Choice) (string, error)
+	PromptValue func(string) (string, error)
+	reader      *bufio.Reader
 }
 
 type environment struct {
@@ -38,7 +39,10 @@ type environment struct {
 }
 
 func NewRuntime(in io.Reader, out, errOut io.Writer) *Runtime {
-	return &Runtime{In: in, Out: out, ErrOut: errOut, Getwd: os.Getwd, LookPath: exec.LookPath}
+	return &Runtime{
+		In: in, Out: out, ErrOut: errOut, Getwd: os.Getwd, LookPath: exec.LookPath,
+		Choose: ui.Choose, PromptValue: ui.Prompt,
+	}
 }
 
 func (runtime *Runtime) load(requireProject bool) (environment, error) {
@@ -236,43 +240,6 @@ func expandUserPath(value string) (string, error) {
 	return value, nil
 }
 
-func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string) error {
-	switch action {
-	case "pull":
-		profile, err := ui.Prompt("Source profile (leave blank for project default)")
-		if err != nil {
-			return err
-		}
-		return runtime.runPull(ctx, profile, false)
-	case "snapshot":
-		profile, err := ui.Prompt("Source profile (leave blank for project default)")
-		if err != nil {
-			return err
-		}
-		return runtime.runSnapshot(ctx, profile, "")
-	case "restore":
-		path, err := ui.Prompt("Snapshot path or name")
-		if err != nil {
-			return err
-		}
-		profile, err := ui.Prompt("Destination profile (leave blank for local)")
-		if err != nil {
-			return err
-		}
-		return runtime.runRestore(ctx, path, profile, "", false)
-	case "list":
-		return runtime.runList()
-	case "connections":
-		return runtime.runConnections("")
-	case "init":
-		return runtime.runInit()
-	case "doctor":
-		return runtime.runDoctor()
-	default:
-		return nil
-	}
-}
-
 func (runtime *Runtime) interactiveSummary() string {
 	env, err := runtime.load(false)
 	if err != nil {
@@ -285,9 +252,13 @@ func (runtime *Runtime) interactiveSummary() string {
 	if projectName == "" {
 		projectName = filepath.Base(env.context.Root)
 	}
+	remoteSummary := "not configured"
+	if env.effective.DefaultSource != "" {
+		remoteSummary = env.effective.DefaultSource
+	}
 	local, err := runtime.resolveLocal(env)
 	if err != nil {
-		return fmt.Sprintf("Project: %s\nLocal database: unavailable", projectName)
+		return fmt.Sprintf("Project: %s\nRemote default: %s\nLocal database: unavailable", projectName, remoteSummary)
 	}
-	return fmt.Sprintf("Project: %s\nLocal database: %s %s/%s", projectName, local.Driver, local.MaskedHost(), local.Database)
+	return fmt.Sprintf("Project: %s\nRemote default: %s\nLocal database: %s %s/%s", projectName, remoteSummary, local.Driver, local.MaskedHost(), local.Database)
 }

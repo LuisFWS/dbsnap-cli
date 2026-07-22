@@ -1,0 +1,346 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"unicode"
+
+	"github.com/LuisFWS/dbs/internal/ui"
+)
+
+const (
+	interactiveBack       = "__dbs_back__"
+	interactiveNewProject = "__dbs_new_project__"
+)
+
+func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string) error {
+	switch action {
+	case "pull":
+		return runtime.interactivePull(ctx)
+	case "snapshot":
+		return runtime.interactiveSnapshot(ctx)
+	case "restore":
+		return runtime.interactiveRestore(ctx)
+	case "list":
+		runtime.announceDirectCommand("dbs", "list")
+		return runtime.runList()
+	case "connections":
+		return runtime.interactiveConnections()
+	case "config":
+		return runtime.interactiveConfig()
+	case "doctor":
+		runtime.announceDirectCommand("dbs", "doctor")
+		return runtime.runDoctor()
+	default:
+		return nil
+	}
+}
+
+func (runtime *Runtime) interactiveConnections() error {
+	action, err := runtime.choose("Connections", []ui.Choice{
+		{Label: "List connections", Value: "list"},
+		{Label: "Add connection", Value: "add"},
+		{Label: "Edit connection", Value: "edit"},
+		{Label: "Remove connection", Value: "remove"},
+		{Label: "Validate connection", Value: "test"},
+		{Label: "Back", Value: interactiveBack},
+	})
+	if err != nil || action == interactiveBack {
+		return err
+	}
+	if action == "list" {
+		runtime.announceDirectCommand("dbs", "connections", "list")
+		return runtime.runConnections("")
+	}
+
+	projectIDValue, back, err := runtime.chooseProject("Select the connection project", action == "add")
+	if err != nil || back {
+		return err
+	}
+	if action == "add" {
+		name, err := runtime.promptUI("Connection name, for example production")
+		if err != nil {
+			return err
+		}
+		if err := validateConnectionName(name); err != nil {
+			return err
+		}
+		runtime.announceDirectCommand("dbs", "connections", "add", name, "--project", projectIDValue)
+		return runtime.runConnectionAdd(name, projectIDValue)
+	}
+
+	profile, back, err := runtime.chooseProfile(projectIDValue, "Select a connection", false)
+	if err != nil || back {
+		return err
+	}
+	switch action {
+	case "edit":
+		runtime.announceDirectCommand("dbs", "connections", "edit", profile, "--project", projectIDValue)
+		return runtime.runConnectionEdit(profile, projectIDValue)
+	case "remove":
+		runtime.announceDirectCommand("dbs", "connections", "remove", profile, "--project", projectIDValue)
+		return runtime.runConnectionRemove(profile, projectIDValue, false)
+	case "test":
+		runtime.announceDirectCommand("dbs", "connections", "test", profile, "--project", projectIDValue)
+		return runtime.runConnectionTest(profile, projectIDValue)
+	default:
+		return nil
+	}
+}
+
+func (runtime *Runtime) interactiveConfig() error {
+	action, err := runtime.choose("Configuration", []ui.Choice{
+		{Label: "Initialize current project", Value: "init"},
+		{Label: "Show effective configuration", Value: "show"},
+		{Label: "Set project default connection", Value: "default-source"},
+		{Label: "Set global snapshot directory", Value: "snapshots-dir"},
+		{Label: "Set project snapshot directory", Value: "project-snapshots-dir"},
+		{Label: "Set local database URL variable", Value: "local-url-var"},
+		{Label: "Set local database driver variable", Value: "local-driver-var"},
+		{Label: "Set local resolver to auto", Value: "local-resolver"},
+		{Label: "Back", Value: interactiveBack},
+	})
+	if err != nil || action == interactiveBack {
+		return err
+	}
+	switch action {
+	case "init":
+		runtime.announceDirectCommand("dbs", "init")
+		return runtime.runInit()
+	case "show":
+		runtime.announceDirectCommand("dbs", "config", "show")
+		return runtime.runConfigShow()
+	case "default-source":
+		projectIDValue, back, err := runtime.chooseProject("Select the project", false)
+		if err != nil || back {
+			return err
+		}
+		profile, back, err := runtime.chooseProfile(projectIDValue, "Select the default connection", true)
+		if err != nil || back {
+			return err
+		}
+		runtime.announceDirectCommand("dbs", "config", "set", "default-source", profile, "--project", projectIDValue)
+		return runtime.runConfigSet("default-source", profile, projectIDValue)
+	case "snapshots-dir":
+		value, err := runtime.promptUI("Global snapshot directory")
+		if err != nil {
+			return err
+		}
+		runtime.announceDirectCommand("dbs", "config", "set", action, value)
+		return runtime.runConfigSet(action, value, "")
+	case "project-snapshots-dir", "local-url-var", "local-driver-var":
+		value, err := runtime.promptUI(interactiveConfigPrompt(action))
+		if err != nil {
+			return err
+		}
+		runtime.announceDirectCommand("dbs", "config", "set", action, value)
+		return runtime.runConfigSet(action, value, "")
+	case "local-resolver":
+		runtime.announceDirectCommand("dbs", "config", "set", "local-resolver", "auto")
+		return runtime.runConfigSet("local-resolver", "auto", "")
+	default:
+		return nil
+	}
+}
+
+func interactiveConfigPrompt(key string) string {
+	switch key {
+	case "project-snapshots-dir":
+		return "Project snapshot directory"
+	case "local-url-var":
+		return "Environment variable containing the local database URL"
+	case "local-driver-var":
+		return "Environment variable containing the local database driver"
+	default:
+		return "Configuration value"
+	}
+}
+
+func (runtime *Runtime) interactivePull(ctx context.Context) error {
+	env, err := runtime.load(true)
+	if err != nil {
+		return err
+	}
+	projectIDValue := env.effective.ProjectID
+	profile, back, err := runtime.chooseProfile(projectIDValue, "Select the remote source", false)
+	if err != nil || back {
+		return err
+	}
+	runtime.announceDirectCommand("dbs", "pull", profile)
+	return runtime.runPull(ctx, profile, false)
+}
+
+func (runtime *Runtime) interactiveSnapshot(ctx context.Context) error {
+	projectIDValue, back, err := runtime.chooseProject("Select the snapshot project", false)
+	if err != nil || back {
+		return err
+	}
+	profile, back, err := runtime.chooseProfile(projectIDValue, "Select the remote source", false)
+	if err != nil || back {
+		return err
+	}
+	runtime.announceDirectCommand("dbs", "snapshot", profile, "--project", projectIDValue)
+	return runtime.runSnapshot(ctx, profile, projectIDValue)
+}
+
+func (runtime *Runtime) interactiveRestore(ctx context.Context) error {
+	env, err := runtime.load(false)
+	if err != nil {
+		return err
+	}
+	records, err := env.store.List()
+	if err != nil {
+		return err
+	}
+	if len(records) == 0 {
+		return errors.New("no snapshots are available to restore")
+	}
+	choices := make([]ui.Choice, 0, len(records)+1)
+	for _, record := range records {
+		label := fmt.Sprintf("%s — %s — %s", filepath.Base(record.Path), record.Metadata.Driver, record.Metadata.CreatedAt.Format("2006-01-02 15:04"))
+		choices = append(choices, ui.Choice{Label: label, Value: record.Path})
+	}
+	choices = append(choices, ui.Choice{Label: "Back", Value: interactiveBack})
+	path, err := runtime.choose("Select the snapshot", choices)
+	if err != nil || path == interactiveBack {
+		return err
+	}
+
+	destinations := []ui.Choice{{Label: "Remote project connection", Value: "remote"}, {Label: "Back", Value: interactiveBack}}
+	if env.context != nil {
+		destinations = append([]ui.Choice{{Label: "Current local database", Value: "local"}}, destinations...)
+	}
+	destination, err := runtime.choose("Select the restore destination", destinations)
+	if err != nil || destination == interactiveBack {
+		return err
+	}
+	if destination == "local" {
+		runtime.announceDirectCommand("dbs", "restore", path)
+		return runtime.runRestore(ctx, path, "", "", false)
+	}
+	projectIDValue, back, err := runtime.chooseProject("Select the destination project", false)
+	if err != nil || back {
+		return err
+	}
+	profile, back, err := runtime.chooseProfile(projectIDValue, "Select the destination connection", false)
+	if err != nil || back {
+		return err
+	}
+	runtime.announceDirectCommand("dbs", "restore", path, "--to", profile, "--project", projectIDValue)
+	return runtime.runRestore(ctx, path, profile, projectIDValue, false)
+}
+
+func (runtime *Runtime) chooseProject(title string, allowCreate bool) (string, bool, error) {
+	global, _, err := runtime.loadGlobalConfig()
+	if err != nil {
+		return "", false, err
+	}
+	currentProject := ""
+	if env, err := runtime.load(false); err == nil {
+		currentProject = env.effective.ProjectID
+	}
+	choices := make([]ui.Choice, 0, len(global.Projects)+2)
+	for _, projectIDValue := range sortedProjectNames(global.Projects) {
+		label := projectIDValue
+		if projectIDValue == currentProject {
+			label += " (current)"
+		}
+		choices = append(choices, ui.Choice{Label: label, Value: "project:" + projectIDValue})
+	}
+	if allowCreate {
+		choices = append(choices, ui.Choice{Label: "Create project without a directory", Value: interactiveNewProject})
+	}
+	choices = append(choices, ui.Choice{Label: "Back", Value: interactiveBack})
+	selected, err := runtime.choose(title, choices)
+	if err != nil {
+		return "", false, err
+	}
+	if selected == interactiveBack {
+		return "", true, nil
+	}
+	if selected == interactiveNewProject {
+		value, err := runtime.promptUI("New project ID")
+		if err != nil {
+			return "", false, err
+		}
+		if err := validateProjectID(value); err != nil {
+			return "", false, err
+		}
+		return value, false, nil
+	}
+	return strings.TrimPrefix(selected, "project:"), false, nil
+}
+
+func (runtime *Runtime) chooseProfile(projectIDValue, title string, includeLegacy bool) (string, bool, error) {
+	global, _, err := runtime.loadGlobalConfig()
+	if err != nil {
+		return "", false, err
+	}
+	projectEntry, exists := global.Projects[projectIDValue]
+	if !exists {
+		return "", false, fmt.Errorf("project %q was not found", projectIDValue)
+	}
+	connections := global.ConnectionsForProject(projectIDValue)
+	choices := make([]ui.Choice, 0, len(connections)+len(global.LegacyConnections)+1)
+	for _, name := range sortedProfileNames(connections) {
+		label := name
+		if name == projectEntry.DefaultSource {
+			label += " (default)"
+		}
+		choices = append(choices, ui.Choice{Label: label, Value: "profile:" + name})
+	}
+	if includeLegacy {
+		for _, name := range sortedProfileNames(global.LegacyConnections) {
+			if _, exists := connections[name]; exists {
+				continue
+			}
+			choices = append(choices, ui.Choice{Label: name + " (unassigned; will migrate)", Value: "profile:" + name})
+		}
+	}
+	if len(choices) == 0 {
+		return "", false, fmt.Errorf("project %q has no connection profiles", projectIDValue)
+	}
+	choices = append(choices, ui.Choice{Label: "Back", Value: interactiveBack})
+	selected, err := runtime.choose(title, choices)
+	if err != nil {
+		return "", false, err
+	}
+	if selected == interactiveBack {
+		return "", true, nil
+	}
+	return strings.TrimPrefix(selected, "profile:"), false, nil
+}
+
+func (runtime *Runtime) choose(title string, choices []ui.Choice) (string, error) {
+	if runtime.Choose == nil {
+		return ui.Choose(title, choices)
+	}
+	return runtime.Choose(title, choices)
+}
+
+func (runtime *Runtime) promptUI(title string) (string, error) {
+	if runtime.PromptValue == nil {
+		return ui.Prompt(title)
+	}
+	return runtime.PromptValue(title)
+}
+
+func (runtime *Runtime) announceDirectCommand(arguments ...string) {
+	parts := make([]string, 0, len(arguments))
+	for _, argument := range arguments {
+		parts = append(parts, shellArgument(argument))
+	}
+	fmt.Fprintf(runtime.Out, "\nDirect command: %s\n\n", strings.Join(parts, " "))
+}
+
+func shellArgument(value string) string {
+	if value != "" && strings.IndexFunc(value, func(character rune) bool {
+		return !unicode.IsLetter(character) && !unicode.IsDigit(character) && !strings.ContainsRune("_-./:@%+=,", character)
+	}) == -1 {
+		return value
+	}
+	return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'"
+}

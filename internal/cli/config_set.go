@@ -47,6 +47,37 @@ func (runtime *Runtime) runConfigSet(key, value, requestedProject string) error 
 		}
 		fmt.Fprintf(runtime.Out, "Project snapshot directory set to %s\n", value)
 		return nil
+	case "local-resolver", "local-url-var", "local-driver-var":
+		env, err := runtime.load(true)
+		if err != nil {
+			return err
+		}
+		if key == "local-resolver" && value != "auto" {
+			return errors.New("local-resolver currently supports only auto")
+		}
+		projectFile := env.effective.Project
+		if projectFile.Project == "" {
+			projectFile.Project = env.effective.ProjectID
+		}
+		if projectFile.Project == "" {
+			projectFile.Project = projectID(filepath.Base(env.context.Root))
+		}
+		if projectFile.Local == nil {
+			projectFile.Local = &config.Local{Resolver: "auto"}
+		}
+		switch key {
+		case "local-resolver":
+			projectFile.Local.Resolver = value
+		case "local-url-var":
+			projectFile.Local.URLVar = value
+		case "local-driver-var":
+			projectFile.Local.DriverVar = value
+		}
+		if err := config.WriteProject(env.context.ProjectFile, projectFile); err != nil {
+			return err
+		}
+		fmt.Fprintf(runtime.Out, "Project setting %s set to %s\n", key, value)
+		return nil
 	case "default-source":
 		global, path, projectIDValue, projectDirectory, err := runtime.configProject(requestedProject)
 		if err != nil {
@@ -82,7 +113,7 @@ func (runtime *Runtime) runConfigSet(key, value, requestedProject string) error 
 		fmt.Fprintf(runtime.Out, "Default source for project %s set to %s\n", projectIDValue, value)
 		return nil
 	default:
-		return errors.New("unsupported configuration key; use snapshots-dir, project-snapshots-dir, or default-source")
+		return errors.New("unsupported configuration key; use snapshots-dir, project-snapshots-dir, default-source, local-resolver, local-url-var, or local-driver-var")
 	}
 }
 
