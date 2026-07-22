@@ -2,6 +2,9 @@
 
 - Remote snapshots are read-only operations.
 - Local restores require confirmation unless `--yes` is supplied.
+- PostgreSQL restore cleans existing objects with `--clean --if-exists`.
+- MySQL/MariaDB restore drops and recreates the exact quoted destination
+  database before importing the snapshot.
 - A remote restore always requires `--to`, confirmation, and the exact typed
   destination database name. `--yes` never bypasses these gates.
 - Dumps are validated as non-empty, stored with a SHA-256 checksum, and checked
@@ -16,3 +19,8 @@
 
 DBS orchestrates logical dumps. It is not a replacement for physical backups,
 WAL/PITR, server retention, or managed backup services.
+
+Before the first remote restore, verify the destination profile with
+`dbs connections`, inspect the displayed plan, and confirm that the snapshot is
+from the intended source. Keep server-side backups and recovery procedures in
+place even when using DBS successfully.

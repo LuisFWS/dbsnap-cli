@@ -1,8 +1,17 @@
 # Configuration
 
-DBS reads its global configuration from `$XDG_CONFIG_HOME/dbs/config.yml` when
-`XDG_CONFIG_HOME` is set, otherwise from `~/.config/dbs/config.yml`. The CLI
-writes this file with mode `0600`.
+DBS has a private global configuration and an optional versionable project
+configuration. Remote credentials are accepted only in the global file.
+
+## Global file
+
+DBS uses:
+
+1. `$XDG_CONFIG_HOME/dbs/config.yml` when `XDG_CONFIG_HOME` is set;
+2. `~/.config/dbs/config.yml` otherwise.
+
+The CLI writes this file with mode `0600` and creates its directory with mode
+`0700` when the directory does not exist.
 
 ```yaml
 storage:
@@ -10,29 +19,138 @@ storage:
 
 connections:
   production:
-    url: op://Private/App Production/database_url
+    url: "op://Private/My App Production/database_url"
+  staging:
+    url: "postgresql://user:password@db.example.com:5432/app"
 
 projects:
-  app:
-    directory: ~/Projects/app
+  my-app:
+    directory: ~/Projects/my-app
     default_source: production
     local:
       resolver: auto
 ```
 
-The project file is `.dbsync.yml`:
+### `storage`
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `snapshots_dir` | No | Default snapshot root. Falls back to `~/DatabaseBackups`. |
+
+### `connections`
+
+Each map key is a profile name accepted by `pull`, `snapshot`, and
+`restore --to`.
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `url` | Yes | PostgreSQL, MySQL, or MariaDB URL, or an `op://` reference whose resolved value is a URL. |
+
+Accepted schemes are `postgres`, `postgresql`, `mysql`, and `mariadb`. A URL
+must include a host and database. Reserved characters in credentials must be
+percent-encoded.
+
+For 1Password, store the complete database URL in a field and reference it:
 
 ```yaml
-project: app
-local:
-  resolver: auto
+connections:
+  production:
+    url: "op://Private/My App Production/database_url"
 ```
 
-Project configuration overrides the matching global project. It may name an
-environment variable through `url_var` or `driver_var`, but it cannot contain
-connection URLs, passwords, tokens, or `op://` references. Unknown fields are
-rejected.
+Verify the reference independently if necessary:
 
-Laravel discovery reads the standard `DB_*` variables. Prisma discovery reads
-`DATABASE_URL`. DBS parses `.env`; it never executes PHP or JavaScript to obtain
-configuration.
+```bash
+op read "op://Private/My App Production/database_url"
+```
+
+Do not paste the resolved value into logs, issues, or `.dbsync.yml`.
+
+### `projects`
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `directory` | Yes | Project or monorepo directory associated with the ID. |
+| `default_source` | No | Profile used by `dbs pull` when no argument is supplied. |
+| `local` | No | Local resolver configuration. `auto` shorthand or a mapping is accepted. |
+
+Both forms below are valid:
+
+```yaml
+local: auto
+```
+
+```yaml
+local:
+  resolver: auto
+  url_var: DATABASE_URL
+  driver_var: DB_CONNECTION
+```
+
+## Project file
+
+The project file is `.dbsync.yml` and is intended for version control:
+
+```yaml
+project: my-app
+local:
+  resolver: auto
+snapshots_dir: ~/DatabaseBackups/my-app
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `project` | No | Global project ID. `dbs init` derives it from the directory when absent. |
+| `snapshots_dir` | No | Project-specific snapshot directory. |
+| `local.resolver` | No | Currently only `auto` is supported. |
+| `local.url_var` | No | Name of an environment variable containing the local database URL. |
+| `local.driver_var` | No | Name of an environment variable containing the Laravel driver. |
+
+The project file cannot contain a URL, `op://` reference, password, token,
+remote profile, or unknown field. Values such as `url_var` are names of
+environment variables, never their contents.
+
+## Precedence
+
+DBS loads the global file first, selects the global project by project ID or
+registered directory, and then applies project overrides.
+
+Local connection resolution follows:
+
+1. `.dbsync.yml` local overrides;
+2. matching global project local settings;
+3. framework autodetection.
+
+`snapshots_dir` from `.dbsync.yml` overrides global `storage.snapshots_dir`.
+
+## Project discovery
+
+DBS walks from the current directory toward the filesystem root. It recognizes:
+
+- `.dbsync.yml`;
+- `.env`;
+- Laravel `artisan` and `composer.json`;
+- Prisma `prisma/schema.prisma` and `prisma.config.*`;
+- `package.json`.
+
+In a monorepo, DBS keeps the nearest framework root for `.env` and local
+database discovery while still finding a parent `.dbsync.yml`.
+
+### Laravel
+
+Autodetection reads:
+
+- `DB_CONNECTION` (`pgsql`, `postgres`, `postgresql`, `mysql`, or `mariadb`);
+- `DB_HOST`;
+- `DB_PORT`;
+- `DB_DATABASE`;
+- `DB_USERNAME`;
+- `DB_PASSWORD`.
+
+### Prisma
+
+Autodetection reads `DATABASE_URL` from the selected project root `.env`.
+
+DBS does not execute application code. Non-standard local configuration must be
+expressed through environment-variable names in the project or global local
+mapping.

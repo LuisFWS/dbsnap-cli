@@ -4,34 +4,262 @@ DBS is a macOS-first CLI for safe PostgreSQL and MySQL/MariaDB snapshots and
 remote-to-local synchronization. It uses the native database clients and ships
 as a single Go binary.
 
-The CLI orchestrates native database clients; it does not implement a backup
-format of its own. Remote connection profiles belong in the global DBS
-configuration. Project `.dbsync.yml` files must never contain remote
-credentials, connection URLs, or `op://` references.
+DBS does not implement a backup format. It orchestrates `pg_dump`,
+`pg_restore`, `mariadb-dump`, `mysqldump`, `mariadb`, and `mysql` using argument
+arrays instead of shell commands.
 
-## Install
+## Requirements
+
+- macOS on Apple Silicon or Intel.
+- Go 1.23 or newer when installing with `go install` or building from source.
+- PostgreSQL: `pg_dump`, `pg_restore`, and `psql` available in `PATH`.
+- MySQL/MariaDB: `mariadb-dump` or `mysqldump`, plus `mariadb` or `mysql`.
+- Optional: 1Password CLI (`op`) when a profile uses an `op://` reference.
+
+DBS never installs database clients or the 1Password CLI automatically. Run
+`dbs doctor` after installing the required tools.
+
+## Installation
+
+### Go install
 
 ```bash
 go install github.com/LuisFWS/dbs/cmd/dbs@latest
 ```
 
-DBS requires the matching native clients: `pg_dump`/`pg_restore`/`psql` or
-`mariadb-dump`/`mariadb` with MySQL client fallbacks. Install and authenticate
-the 1Password CLI only when using `op://` references.
-
-## Usage
+Ensure the Go binary directory is in your `PATH`:
 
 ```bash
-dbs                         # interactive menu
-dbs init                    # configure the current project
-dbs pull [profile]          # remote snapshot, then guarded local restore
-dbs snapshot <profile>      # read-only remote snapshot
-dbs restore <snapshot>      # guarded local restore
-dbs restore <snapshot> --to <profile>  # reinforced remote restore
-dbs list
-dbs connections
-dbs config show
+export PATH="$(go env GOPATH)/bin:$PATH"
+```
+
+Add that line to `~/.zshrc` if needed, then verify the installation:
+
+```bash
+dbs --version
 dbs doctor
 ```
 
-See [configuration](docs/configuration.md) and [security](docs/security.md).
+### Build from source
+
+```bash
+git clone https://github.com/LuisFWS/dbs.git
+cd dbs
+go test ./...
+go build -o dbs ./cmd/dbs
+./dbs --help
+```
+
+## Quick start
+
+### 1. Initialize a Laravel or Prisma project
+
+From the project or one of its nested directories:
+
+```bash
+cd ~/Projects/my-app
+dbs init
+```
+
+DBS detects Laravel from `artisan` and Prisma from `prisma/schema.prisma` or
+`prisma.config.*`. It also supports project roots identified by `.env`,
+`composer.json`, or `package.json`.
+
+`dbs init` creates or updates:
+
+- `.dbsync.yml` in the project, safe to commit;
+- `~/.config/dbs/config.yml`, private with mode `0600`;
+- the global project entry that maps the project ID to its directory.
+
+### 2. Add a remote connection profile
+
+Edit `~/.config/dbs/config.yml`:
+
+```yaml
+storage:
+  snapshots_dir: ~/DatabaseBackups
+
+connections:
+  production:
+    url: "op://Private/My App Production/database_url"
+
+projects:
+  my-app:
+    directory: ~/Projects/my-app
+    default_source: production
+    local:
+      resolver: auto
+```
+
+A profile may contain a direct URL instead:
+
+```yaml
+connections:
+  staging:
+    url: "postgresql://user:password@db.example.com:5432/app"
+```
+
+Percent-encode reserved characters in usernames and passwords. Prefer
+1Password references for remote credentials.
+
+### 3. Configure the local database
+
+Laravel uses the standard variables from the selected root `.env`:
+
+```dotenv
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=my_app
+DB_USERNAME=my_app
+DB_PASSWORD=local-password
+```
+
+Prisma uses `DATABASE_URL`:
+
+```dotenv
+DATABASE_URL="postgresql://my_app:local-password@127.0.0.1:5432/my_app"
+```
+
+DBS parses `.env` but never executes PHP, JavaScript, or TypeScript to resolve
+configuration.
+
+### 4. Validate the setup
+
+```bash
+dbs doctor
+dbs connections
+dbs config show
+```
+
+These commands mask connection details and never print passwords or resolved
+1Password values.
+
+### 5. Pull the default remote database into the local project
+
+```bash
+dbs pull
+```
+
+The command uses the project's `default_source`, creates and validates a
+snapshot, preserves it in the snapshot store, displays the plan, and asks before
+restoring the detected local database.
+
+To choose another profile or confirm only the local restore non-interactively:
+
+```bash
+dbs pull staging
+dbs pull staging --yes
+```
+
+## Common workflows
+
+Create a read-only snapshot from any directory:
+
+```bash
+dbs snapshot production
+```
+
+Restore a snapshot to the detected local database:
+
+```bash
+dbs restore 20260722-123000-my_app.dump
+dbs restore /absolute/path/to/snapshot.dump --yes
+```
+
+Restore to a remote profile:
+
+```bash
+dbs restore /absolute/path/to/snapshot.dump --to staging
+```
+
+Remote restore is intentionally difficult to automate. It always requires
+`--to`, an interactive confirmation, and the exact typed destination database
+name. `--yes` never bypasses those remote gates.
+
+Run `dbs` without arguments to open the interactive menu.
+
+## Command list
+
+| Command | Purpose |
+| --- | --- |
+| `dbs` | Open the seven-action interactive menu. |
+| `dbs init` | Detect and register the current Laravel or Prisma project. |
+| `dbs pull [profile]` | Snapshot a remote profile and restore it locally. |
+| `dbs pull [profile] --yes` | Skip only the local restore confirmation. |
+| `dbs snapshot <profile>` | Create a read-only snapshot from a global profile. |
+| `dbs restore <snapshot>` | Restore a snapshot to the detected local database. |
+| `dbs restore <snapshot> --yes` | Skip only the local restore confirmation. |
+| `dbs restore <snapshot> --to <profile>` | Restore to an explicit remote profile with reinforced confirmation. |
+| `dbs list` | List snapshots in the effective snapshot directory. |
+| `dbs connections` | Resolve and display profiles with secrets and hosts masked. |
+| `dbs config show` | Show effective configuration without connection URLs. |
+| `dbs doctor` | Check native clients, 1Password CLI, configuration, and profiles. |
+| `dbs completion <shell>` | Generate completion for Bash, Zsh, Fish, or PowerShell. |
+| `dbs --version` | Display the installed version. |
+| `dbs help [command]` | Display general or command-specific help. |
+| `dbs <command> --help` | Display command-specific help and flags. |
+
+See the complete [command reference](docs/commands.md).
+
+## Configuration precedence
+
+For local database resolution, DBS applies:
+
+1. the explicit project `.dbsync.yml` local configuration;
+2. the matching global project configuration;
+3. Laravel or Prisma autodetection.
+
+The project configuration may override the project ID, snapshot directory, and
+names of local environment variables. It cannot contain connection URLs,
+passwords, tokens, remote credentials, or `op://` references. Unknown fields
+are rejected.
+
+See [configuration](docs/configuration.md) for every supported field and
+example.
+
+## Snapshots
+
+Snapshots default to `~/DatabaseBackups`, or the effective `snapshots_dir`.
+They are grouped by project or profile and named approximately:
+
+```text
+<YYYYMMDD-HHMMSS>-<database>.dump  # PostgreSQL custom format
+<YYYYMMDD-HHMMSS>-<database>.sql   # MySQL/MariaDB SQL
+```
+
+Each snapshot has an adjacent `.meta.json` file containing non-secret metadata,
+size, client version, and SHA-256 checksum. DBS validates the checksum again
+before restore.
+
+## Safety
+
+- Remote snapshots are read-only.
+- Local restores require confirmation unless `--yes` is used.
+- MySQL/MariaDB restores drop and recreate the destination database before
+  importing the validated snapshot.
+- PostgreSQL restores use `--clean --if-exists`.
+- Remote restores cannot bypass reinforced confirmation.
+- Passwords are passed only through the child process environment.
+- Full URLs, passwords, tokens, and resolved 1Password values are not logged or
+  stored in metadata.
+
+Read the full [security model](docs/security.md) before using remote restore.
+
+## Scope
+
+This release supports macOS, PostgreSQL, MySQL, MariaDB, Laravel, and Prisma.
+DBS creates logical snapshots; it does not replace physical backups, WAL/PITR,
+server retention, or managed backup services.
+
+## Development
+
+```bash
+gofmt -w .
+go test ./...
+go test -race ./...
+go vet ./...
+go build ./cmd/dbs
+```
+
+Releases target `darwin/arm64` and `darwin/amd64` through GoReleaser.
