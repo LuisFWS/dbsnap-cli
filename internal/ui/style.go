@@ -79,6 +79,14 @@ func RenderChoiceFooter() string {
 	return mutedStyle.Render("↑/↓ navigate  •  enter select  •  ←/esc back  •  q/ctrl+c quit")
 }
 
+func RenderResultTitle() string {
+	return menuLabelStyle.Render("RESULT")
+}
+
+func RenderResultPrefix() string {
+	return titleStyle.Render("│") + " "
+}
+
 func RenderSectionTitle(title string) string {
 	return titleStyle.Render(strings.ToUpper(title))
 }

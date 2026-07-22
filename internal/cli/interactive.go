@@ -71,8 +71,10 @@ func (runtime *Runtime) interactiveSwitchProject() error {
 		}
 	}
 	runtime.activeProject = projectIDValue
-	fmt.Fprintf(runtime.Out, "\n%s\n", ui.SuccessMessage("Active project changed to "+projectIDValue))
-	fmt.Fprintf(runtime.Out, "%s\n\n", ui.InfoMessage("Direct commands can select it with --project "+projectIDValue))
+	runtime.beginInteractiveResult()
+	fmt.Fprintf(runtime.Out, "%s\n", ui.SuccessMessage("Active project changed to "+projectIDValue))
+	fmt.Fprintf(runtime.Out, "%s\n", ui.InfoMessage("Direct commands can select it with --project "+projectIDValue))
+	runtime.finishInteractiveResult()
 	return nil
 }
 
@@ -140,9 +142,11 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 		case "list":
 			runtime.announceDirectCommand("dbs", "list", "--project", projectIDValue)
 			if err := runtime.runList(projectIDValue); err != nil {
+				runtime.finishInteractiveResult()
 				return err
 			}
-			fmt.Fprintf(runtime.Out, "\n%s\n\n", ui.InfoMessage("Snapshots listed for "+projectIDValue))
+			fmt.Fprintf(runtime.Out, "\n%s\n", ui.InfoMessage("Snapshots listed for "+projectIDValue))
+			runtime.finishInteractiveResult()
 			actionErr = runtime.interactiveNextStep()
 		case "create":
 			actionErr = runtime.interactiveCreateSnapshot(ctx, projectIDValue)
@@ -615,27 +619,52 @@ func (runtime *Runtime) promptUI(title string) (string, error) {
 }
 
 func (runtime *Runtime) announceDirectCommand(arguments ...string) {
+	runtime.beginInteractiveResult()
 	parts := make([]string, 0, len(arguments))
 	for _, argument := range arguments {
 		parts = append(parts, shellArgument(argument))
 	}
-	fmt.Fprintf(runtime.Out, "\n%s\n\n", ui.CommandMessage(strings.Join(parts, " ")))
+	fmt.Fprintf(runtime.Out, "%s\n\n", ui.CommandMessage(strings.Join(parts, " ")))
 }
 
 func (runtime *Runtime) interactiveChanged(message string, operation func() error) error {
 	if err := operation(); err != nil {
+		runtime.finishInteractiveResult()
 		return err
 	}
-	fmt.Fprintf(runtime.Out, "\n%s\n\n", ui.SuccessMessage(message))
+	fmt.Fprintf(runtime.Out, "\n%s\n", ui.SuccessMessage(message))
+	runtime.finishInteractiveResult()
 	return runtime.interactiveNextStep()
 }
 
 func (runtime *Runtime) interactiveViewed(message string, operation func() error) error {
 	if err := operation(); err != nil {
+		runtime.finishInteractiveResult()
 		return err
 	}
-	fmt.Fprintf(runtime.Out, "\n%s\n\n", ui.InfoMessage(message))
+	fmt.Fprintf(runtime.Out, "\n%s\n", ui.InfoMessage(message))
+	runtime.finishInteractiveResult()
 	return runtime.interactiveNextStep()
+}
+
+func (runtime *Runtime) beginInteractiveResult() {
+	if runtime.resultWriter != nil {
+		return
+	}
+	runtime.resultOutput = runtime.Out
+	runtime.resultWriter = ui.NewResultWriter(runtime.Out)
+	runtime.Out = runtime.resultWriter
+}
+
+func (runtime *Runtime) finishInteractiveResult() {
+	if runtime.resultWriter == nil {
+		return
+	}
+	writer := runtime.resultWriter
+	runtime.Out = runtime.resultOutput
+	runtime.resultOutput = nil
+	runtime.resultWriter = nil
+	_ = writer.Close()
 }
 
 func (runtime *Runtime) interactiveNextStep() error {

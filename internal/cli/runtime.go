@@ -32,6 +32,8 @@ type Runtime struct {
 	Clients       operations.ClientFactory
 	activeProject string
 	reader        *bufio.Reader
+	resultOutput  io.Writer
+	resultWriter  *ui.ResultWriter
 }
 
 type environment struct {
