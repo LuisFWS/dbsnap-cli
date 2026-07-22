@@ -1,0 +1,3 @@
+project: app
+local:
+  resolver: auto

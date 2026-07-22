@@ -87,6 +87,29 @@ local:
 	require.Equal(t, "PROJECT_DATABASE_URL", effective.Local.URLVar)
 }
 
+func TestLoadMatchesGlobalProjectByDirectoryWithoutProjectFile(t *testing.T) {
+	dir := t.TempDir()
+	globalPath := filepath.Join(t.TempDir(), "config.yml")
+	projectPath := filepath.Join(dir, ".dbsync.yml")
+	require.NoError(t, os.WriteFile(globalPath, []byte("projects:\n  registered:\n    directory: "+dir+"\n    default_source: production\n"), 0o600))
+
+	effective, err := Load(globalPath, projectPath)
+
+	require.NoError(t, err)
+	require.Equal(t, "registered", effective.ProjectID)
+	require.Equal(t, "production", effective.DefaultSource)
+}
+
+func TestLoadAcceptsGlobalLocalAutoShorthand(t *testing.T) {
+	globalPath := filepath.Join(t.TempDir(), "config.yml")
+	require.NoError(t, os.WriteFile(globalPath, []byte("projects:\n  app:\n    local: auto\n"), 0o600))
+
+	effective, err := Load(globalPath, "")
+
+	require.NoError(t, err)
+	require.Equal(t, "auto", effective.Global.Projects["app"].Local.Resolver)
+}
+
 func TestGlobalPathRespectsXDGConfigHome(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)

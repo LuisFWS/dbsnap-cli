@@ -1,0 +1,109 @@
+package operations
+
+import (
+	"context"
+	"errors"
+	"os"
+
+	"github.com/luisf/dbs/internal/connection"
+	"github.com/luisf/dbs/internal/database"
+	"github.com/luisf/dbs/internal/snapshot"
+)
+
+type ClientFactory func(connection.Driver) (database.Client, error)
+
+type Policy struct {
+	Confirm    func(string) (bool, error)
+	PromptText func(string) (string, error)
+	AssumeYes  bool
+}
+
+type Engine struct {
+	Clients  ClientFactory
+	Store    snapshot.Store
+	Metadata snapshot.Metadata
+}
+
+func (engine Engine) Pull(ctx context.Context, source, local connection.Connection, policy Policy) (snapshot.Record, error) {
+	if source.Driver != local.Driver {
+		return snapshot.Record{}, errors.New("source and destination database drivers must match")
+	}
+	record, client, err := engine.createSnapshot(ctx, source)
+	if err != nil {
+		return snapshot.Record{}, err
+	}
+	confirmed, err := confirmLocal(policy, "Restore this snapshot to the detected local database?")
+	if err != nil {
+		return record, err
+	}
+	if !confirmed {
+		return record, errors.New("local restore was cancelled; the snapshot was preserved")
+	}
+	if err := client.Restore(ctx, local, record.Path); err != nil {
+		return record, err
+	}
+	return record, nil
+}
+
+func (engine Engine) Snapshot(ctx context.Context, source connection.Connection) (snapshot.Record, error) {
+	record, _, err := engine.createSnapshot(ctx, source)
+	return record, err
+}
+
+func (engine Engine) createSnapshot(ctx context.Context, source connection.Connection) (snapshot.Record, database.Client, error) {
+	if engine.Clients == nil {
+		return snapshot.Record{}, nil, errors.New("database client factory is required")
+	}
+	client, err := engine.Clients(source.Driver)
+	if err != nil {
+		return snapshot.Record{}, nil, err
+	}
+	if engine.Store.Root == "" {
+		return snapshot.Record{}, nil, errors.New("snapshot directory is required")
+	}
+	if err := os.MkdirAll(engine.Store.Root, 0o700); err != nil {
+		return snapshot.Record{}, nil, errors.New("could not create the snapshot directory")
+	}
+	extension := ".sql"
+	if source.Driver == connection.DriverPostgres {
+		extension = ".dump"
+	}
+	temporary, err := os.CreateTemp(engine.Store.Root, ".dbs-*"+extension)
+	if err != nil {
+		return snapshot.Record{}, nil, errors.New("could not allocate a temporary snapshot")
+	}
+	temporaryPath := temporary.Name()
+	if err := temporary.Close(); err != nil {
+		return snapshot.Record{}, nil, errors.New("could not close the temporary snapshot")
+	}
+	if err := os.Remove(temporaryPath); err != nil {
+		return snapshot.Record{}, nil, errors.New("could not prepare the temporary snapshot")
+	}
+	defer os.Remove(temporaryPath)
+	if err := client.Dump(ctx, source, temporaryPath); err != nil {
+		return snapshot.Record{}, nil, err
+	}
+	metadata := engine.Metadata
+	metadata.Driver = source.Driver
+	metadata.Host = source.MaskedHost()
+	metadata.Database = source.Database
+	record, err := engine.Store.Save(temporaryPath, metadata)
+	if err != nil {
+		return snapshot.Record{}, nil, err
+	}
+	return record, client, nil
+}
+
+func confirmLocal(policy Policy, message string) (bool, error) {
+	if policy.AssumeYes {
+		return true, nil
+	}
+	if policy.Confirm == nil {
+		return false, errors.New("confirmation is required")
+	}
+	return policy.Confirm(message)
+}
+
+func DefaultClientFactory(driver connection.Driver) (database.Client, error) {
+	return database.NewClient(driver, database.ExecRunner{})
+}

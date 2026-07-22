@@ -46,7 +46,11 @@ func Load(globalPath, projectPath string) (Effective, error) {
 		Global: global, Project: project, ProjectID: project.Project,
 		SnapshotsDir: global.Storage.SnapshotsDir,
 	}
-	if globalProject, ok := global.Projects[project.Project]; ok {
+	globalProject, found := global.Projects[effective.ProjectID]
+	if !found && projectPath != "" {
+		effective.ProjectID, globalProject, found = findProjectByDirectory(global.Projects, filepath.Dir(projectPath))
+	}
+	if found {
 		effective.DefaultSource = globalProject.DefaultSource
 		effective.Local = globalProject.Local
 	}
@@ -57,6 +61,31 @@ func Load(globalPath, projectPath string) (Effective, error) {
 		effective.SnapshotsDir = project.SnapshotsDir
 	}
 	return effective, nil
+}
+
+func findProjectByDirectory(projects map[string]Project, directory string) (string, Project, bool) {
+	target, err := filepath.Abs(directory)
+	if err != nil {
+		return "", Project{}, false
+	}
+	for id, project := range projects {
+		candidate := project.Directory
+		if strings.TrimSpace(candidate) == "" {
+			continue
+		}
+		if candidate == "~" || strings.HasPrefix(candidate, "~/") {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				continue
+			}
+			candidate = filepath.Join(home, strings.TrimPrefix(candidate, "~/"))
+		}
+		candidate, err = filepath.Abs(candidate)
+		if err == nil && filepath.Clean(candidate) == filepath.Clean(target) {
+			return id, project, true
+		}
+	}
+	return "", Project{}, false
 }
 
 func GlobalPath() (string, error) {
@@ -120,6 +149,43 @@ func WriteGlobal(path string, global Global) error {
 		return fmt.Errorf("replace global configuration: %w", err)
 	}
 	return os.Chmod(path, 0o600)
+}
+
+func WriteProject(path string, project ProjectFile) error {
+	if path == "" {
+		return errors.New("project configuration path is required")
+	}
+	data, err := yaml.Marshal(project)
+	if err != nil {
+		return errors.New("could not encode project configuration")
+	}
+	if err := rejectProjectSecrets(data); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return errors.New("could not create the project configuration directory")
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(path), ".dbsync-*")
+	if err != nil {
+		return errors.New("could not create temporary project configuration")
+	}
+	temporaryName := temporary.Name()
+	defer os.Remove(temporaryName)
+	if err := temporary.Chmod(0o644); err != nil {
+		temporary.Close()
+		return errors.New("could not set project configuration permissions")
+	}
+	if _, err := temporary.Write(data); err != nil {
+		temporary.Close()
+		return errors.New("could not write project configuration")
+	}
+	if err := temporary.Close(); err != nil {
+		return errors.New("could not close project configuration")
+	}
+	if err := os.Rename(temporaryName, path); err != nil {
+		return errors.New("could not finalize project configuration")
+	}
+	return nil
 }
 
 func readYAML(path string, destination any) error {

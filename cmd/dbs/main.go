@@ -6,8 +6,10 @@ import (
 	"github.com/luisf/dbs/internal/cli"
 )
 
+var version = "dev"
+
 func main() {
-	if err := cli.NewRootCommand("dev").Execute(); err != nil {
+	if err := cli.NewRootCommand(version).Execute(); err != nil {
 		os.Exit(1)
 	}
 }

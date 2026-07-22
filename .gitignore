@@ -1,5 +1,12 @@
 .dbsync.local.yml
+.env
+.env.*
+!.env.example
+!tests/fixtures/**/.env
 snapshots/
 *.dump
 *.sql
+*.dump.meta.json
+*.sql.meta.json
 /dbs
+dist/

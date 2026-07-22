@@ -1,33 +1,72 @@
 package config
 
+import (
+	"errors"
+
+	"gopkg.in/yaml.v3"
+)
+
 type ConnectionProfile struct {
 	URL string `yaml:"url"`
 }
 
 type Local struct {
-	Resolver  string `yaml:"resolver"`
-	URLVar    string `yaml:"url_var"`
-	DriverVar string `yaml:"driver_var"`
+	Resolver  string `yaml:"resolver,omitempty"`
+	URLVar    string `yaml:"url_var,omitempty"`
+	DriverVar string `yaml:"driver_var,omitempty"`
+}
+
+func (local *Local) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.ScalarNode {
+		if node.Value != "auto" {
+			return errors.New("local resolver must be auto or a mapping")
+		}
+		*local = Local{Resolver: "auto"}
+		return nil
+	}
+	if node.Kind != yaml.MappingNode {
+		return errors.New("local configuration must be a mapping")
+	}
+	var result Local
+	for index := 0; index+1 < len(node.Content); index += 2 {
+		key := node.Content[index].Value
+		value := node.Content[index+1]
+		if value.Kind != yaml.ScalarNode {
+			return errors.New("local configuration values must be strings")
+		}
+		switch key {
+		case "resolver":
+			result.Resolver = value.Value
+		case "url_var":
+			result.URLVar = value.Value
+		case "driver_var":
+			result.DriverVar = value.Value
+		default:
+			return errors.New("local configuration contains unsupported fields")
+		}
+	}
+	*local = result
+	return nil
 }
 
 type Project struct {
 	Directory     string `yaml:"directory"`
-	DefaultSource string `yaml:"default_source"`
-	Local         Local  `yaml:"local"`
+	DefaultSource string `yaml:"default_source,omitempty"`
+	Local         Local  `yaml:"local,omitempty"`
 }
 
 type Global struct {
 	Storage struct {
 		SnapshotsDir string `yaml:"snapshots_dir"`
-	} `yaml:"storage"`
-	Connections map[string]ConnectionProfile `yaml:"connections"`
-	Projects    map[string]Project           `yaml:"projects"`
+	} `yaml:"storage,omitempty"`
+	Connections map[string]ConnectionProfile `yaml:"connections,omitempty"`
+	Projects    map[string]Project           `yaml:"projects,omitempty"`
 }
 
 type ProjectFile struct {
 	Project      string `yaml:"project"`
 	Local        *Local `yaml:"local"`
-	SnapshotsDir string `yaml:"snapshots_dir"`
+	SnapshotsDir string `yaml:"snapshots_dir,omitempty"`
 }
 
 type Effective struct {

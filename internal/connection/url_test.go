@@ -14,3 +14,10 @@ func TestRedactedURLOmitsPassword(t *testing.T) {
 	require.Contains(t, connection.Redacted(), "host")
 	require.Equal(t, DriverPostgres, connection.Driver)
 }
+
+func TestMaskedHostOmitsFullHostname(t *testing.T) {
+	value := Connection{Host: "database.example.com"}.MaskedHost()
+
+	require.NotContains(t, value, "database.example.com")
+	require.Contains(t, value, "…")
+}

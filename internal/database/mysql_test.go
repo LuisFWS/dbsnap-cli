@@ -20,3 +20,12 @@ func TestMariaDBDumpUsesRoutinesEventsTriggers(t *testing.T) {
 	require.Contains(t, args, "--result-file=/tmp/a.sql")
 	require.NotContains(t, args, "secret")
 }
+
+func TestMySQLResetQuotesDatabaseIdentifier(t *testing.T) {
+	args := MySQLResetArgs(connection.Connection{
+		Driver: connection.DriverMySQL, Host: "localhost", Database: "app`test", Password: "secret",
+	})
+
+	require.Contains(t, args, "--execute=DROP DATABASE IF EXISTS `app``test`; CREATE DATABASE `app``test`;")
+	require.NotContains(t, args, "secret")
+}

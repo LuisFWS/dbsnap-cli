@@ -1,0 +1,13 @@
+storage:
+  snapshots_dir: ~/DatabaseBackups
+
+connections:
+  app-production:
+    url: op://Private/App Production/database_url
+
+projects:
+  app:
+    directory: ~/Projects/app
+    default_source: app-production
+    local:
+      resolver: auto

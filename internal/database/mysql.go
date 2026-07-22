@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/luisf/dbs/internal/connection"
 )
@@ -37,6 +38,9 @@ func (client MySQLClient) Restore(ctx context.Context, destination connection.Co
 		return errors.New("could not open the SQL snapshot")
 	}
 	defer input.Close()
+	if err := client.Runner.Run(ctx, name, MySQLResetArgs(destination), passwordEnv("MYSQL_PWD", destination.Password), nil); err != nil {
+		return err
+	}
 	return client.Runner.Run(ctx, name, MySQLRestoreArgs(destination), passwordEnv("MYSQL_PWD", destination.Password), input)
 }
 
@@ -48,6 +52,12 @@ func MySQLDumpArgs(source connection.Connection, file string) []string {
 
 func MySQLRestoreArgs(destination connection.Connection) []string {
 	return append(appendMySQLConnectionArgs(nil, destination), destination.Database)
+}
+
+func MySQLResetArgs(destination connection.Connection) []string {
+	identifier := "`" + strings.ReplaceAll(destination.Database, "`", "``") + "`"
+	statement := "DROP DATABASE IF EXISTS " + identifier + "; CREATE DATABASE " + identifier + ";"
+	return append(appendMySQLConnectionArgs(nil, destination), "--execute="+statement)
 }
 
 func appendMySQLConnectionArgs(args []string, value connection.Connection) []string {

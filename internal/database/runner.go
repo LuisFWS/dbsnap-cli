@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/luisf/dbs/internal/connection"
 )
@@ -46,4 +47,28 @@ func NewClient(driver connection.Driver, runner Runner) (Client, error) {
 	default:
 		return nil, errors.New("database driver is not supported")
 	}
+}
+
+func DumpClientVersion(ctx context.Context, driver connection.Driver) string {
+	candidates := []string{"mariadb-dump", "mysqldump"}
+	if driver == connection.DriverPostgres {
+		candidates = []string{"pg_dump"}
+	}
+	for _, name := range candidates {
+		if _, err := exec.LookPath(name); err != nil {
+			continue
+		}
+		output, err := exec.CommandContext(ctx, name, "--version").Output()
+		if err != nil {
+			continue
+		}
+		version := strings.TrimSpace(string(output))
+		if len(version) > 200 {
+			version = version[:200]
+		}
+		if version != "" {
+			return version
+		}
+	}
+	return "unknown"
 }
