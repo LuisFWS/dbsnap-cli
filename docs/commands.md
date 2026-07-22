@@ -24,6 +24,9 @@ available projects, profiles, and snapshots. After each completed action, DBS
 returns to the main menu. Before executing an action, it prints the equivalent
 direct command without connection URLs or passwords.
 
+The interactive interface uses distinct visual states for context, equivalent
+commands, successful changes, informational results, and errors.
+
 Every project selector places the current project first and then lists the
 other configured projects.
 

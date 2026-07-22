@@ -32,7 +32,8 @@ func TestInteractiveConnectionActionPrintsEquivalentDirectCommand(t *testing.T) 
 
 	require.NoError(t, runtime.runInteractiveAction(context.Background(), "connections"))
 
-	require.Contains(t, output.String(), "Direct command: dbs connections test production --project app")
+	require.Contains(t, output.String(), "$ dbs connections test production --project app")
+	require.Contains(t, output.String(), "Connection app/production validated")
 	require.Contains(t, output.String(), "app/production: valid postgres profile")
 	require.NotContains(t, output.String(), "secret")
 }
@@ -57,7 +58,8 @@ func TestInteractiveConfigMigratesLegacyConnectionAndPrintsCommand(t *testing.T)
 
 	require.NoError(t, runtime.runInteractiveAction(context.Background(), "config"))
 
-	require.Contains(t, output.String(), "Direct command: dbs config set default-source production --project app")
+	require.Contains(t, output.String(), "$ dbs config set default-source production --project app")
+	require.Contains(t, output.String(), "Default connection for app set to production")
 	effective, err := config.Load(path, "")
 	require.NoError(t, err)
 	require.Contains(t, effective.Global.Projects["app"].Connections, "production")
@@ -70,7 +72,8 @@ func TestAnnounceDirectCommandQuotesArgumentsForCopying(t *testing.T) {
 
 	runtime.announceDirectCommand("dbs", "config", "set", "snapshots-dir", "/tmp/My Backups")
 
-	require.Equal(t, "\nDirect command: dbs config set snapshots-dir '/tmp/My Backups'\n\n", output.String())
+	require.Contains(t, output.String(), "Equivalent direct command")
+	require.Contains(t, output.String(), "$ dbs config set snapshots-dir '/tmp/My Backups'")
 }
 
 func TestProjectSelectorPlacesCurrentProjectFirst(t *testing.T) {

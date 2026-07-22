@@ -28,7 +28,7 @@ func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string)
 		return runtime.interactiveConfig()
 	case "doctor":
 		runtime.announceDirectCommand("dbs", "doctor")
-		return runtime.runDoctor()
+		return runtime.interactiveViewed("Diagnostics completed", runtime.runDoctor)
 	default:
 		return nil
 	}
@@ -52,7 +52,9 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 	switch action {
 	case "list":
 		runtime.announceDirectCommand("dbs", "list", "--project", projectIDValue)
-		return runtime.runList(projectIDValue)
+		return runtime.interactiveViewed("Snapshots listed for "+projectIDValue, func() error {
+			return runtime.runList(projectIDValue)
+		})
 	case "create":
 		return runtime.interactiveCreateSnapshot(ctx, projectIDValue)
 	case "restore":
@@ -78,7 +80,9 @@ func (runtime *Runtime) interactiveConnections() error {
 	}
 	if action == "list" {
 		runtime.announceDirectCommand("dbs", "connections", "list")
-		return runtime.runConnections("")
+		return runtime.interactiveViewed("Connections listed", func() error {
+			return runtime.runConnections("")
+		})
 	}
 
 	projectIDValue, back, err := runtime.chooseProject("Select the connection project", action == "add")
@@ -94,7 +98,9 @@ func (runtime *Runtime) interactiveConnections() error {
 			return err
 		}
 		runtime.announceDirectCommand("dbs", "connections", "add", name, "--project", projectIDValue)
-		return runtime.runConnectionAdd(name, projectIDValue)
+		return runtime.interactiveChanged("Connection "+projectIDValue+"/"+name+" saved", func() error {
+			return runtime.runConnectionAdd(name, projectIDValue)
+		})
 	}
 
 	profile, back, err := runtime.chooseProfile(projectIDValue, "Select a connection", false)
@@ -104,13 +110,19 @@ func (runtime *Runtime) interactiveConnections() error {
 	switch action {
 	case "edit":
 		runtime.announceDirectCommand("dbs", "connections", "edit", profile, "--project", projectIDValue)
-		return runtime.runConnectionEdit(profile, projectIDValue)
+		return runtime.interactiveChanged("Connection "+projectIDValue+"/"+profile+" updated", func() error {
+			return runtime.runConnectionEdit(profile, projectIDValue)
+		})
 	case "remove":
 		runtime.announceDirectCommand("dbs", "connections", "remove", profile, "--project", projectIDValue)
-		return runtime.runConnectionRemove(profile, projectIDValue, false)
+		return runtime.interactiveChanged("Connection "+projectIDValue+"/"+profile+" removed", func() error {
+			return runtime.runConnectionRemove(profile, projectIDValue, false)
+		})
 	case "test":
 		runtime.announceDirectCommand("dbs", "connections", "test", profile, "--project", projectIDValue)
-		return runtime.runConnectionTest(profile, projectIDValue)
+		return runtime.interactiveViewed("Connection "+projectIDValue+"/"+profile+" validated", func() error {
+			return runtime.runConnectionTest(profile, projectIDValue)
+		})
 	default:
 		return nil
 	}
@@ -154,7 +166,7 @@ func (runtime *Runtime) interactiveConfig() error {
 	switch action {
 	case "init":
 		runtime.announceDirectCommand("dbs", "init")
-		return runtime.runInit()
+		return runtime.interactiveChanged("Current project initialized", runtime.runInit)
 	case "add-current-connection":
 		if loadErr != nil || env.context == nil || env.effective.ProjectID == "" {
 			return errors.New("initialize the current project before adding a connection")
@@ -167,10 +179,12 @@ func (runtime *Runtime) interactiveConfig() error {
 			return err
 		}
 		runtime.announceDirectCommand("dbs", "connections", "add", name, "--project", env.effective.ProjectID)
-		return runtime.runConnectionAdd(name, env.effective.ProjectID)
+		return runtime.interactiveChanged("Connection "+env.effective.ProjectID+"/"+name+" saved", func() error {
+			return runtime.runConnectionAdd(name, env.effective.ProjectID)
+		})
 	case "show":
 		runtime.announceDirectCommand("dbs", "config", "show")
-		return runtime.runConfigShow()
+		return runtime.interactiveViewed("Effective configuration displayed", runtime.runConfigShow)
 	case "default-source":
 		projectIDValue, back, err := runtime.chooseProject("Select the project", false)
 		if err != nil || back {
@@ -181,24 +195,32 @@ func (runtime *Runtime) interactiveConfig() error {
 			return err
 		}
 		runtime.announceDirectCommand("dbs", "config", "set", "default-source", profile, "--project", projectIDValue)
-		return runtime.runConfigSet("default-source", profile, projectIDValue)
+		return runtime.interactiveChanged("Default connection for "+projectIDValue+" set to "+profile, func() error {
+			return runtime.runConfigSet("default-source", profile, projectIDValue)
+		})
 	case "snapshots-dir":
 		value, err := runtime.promptUI("Global snapshot directory")
 		if err != nil {
 			return err
 		}
 		runtime.announceDirectCommand("dbs", "config", "set", action, value)
-		return runtime.runConfigSet(action, value, "")
+		return runtime.interactiveChanged("Global snapshot directory updated", func() error {
+			return runtime.runConfigSet(action, value, "")
+		})
 	case "project-snapshots-dir", "local-url-var", "local-driver-var":
 		value, err := runtime.promptUI(interactiveConfigPrompt(action))
 		if err != nil {
 			return err
 		}
 		runtime.announceDirectCommand("dbs", "config", "set", action, value)
-		return runtime.runConfigSet(action, value, "")
+		return runtime.interactiveChanged("Project setting "+action+" updated", func() error {
+			return runtime.runConfigSet(action, value, "")
+		})
 	case "local-resolver":
 		runtime.announceDirectCommand("dbs", "config", "set", "local-resolver", "auto")
-		return runtime.runConfigSet("local-resolver", "auto", "")
+		return runtime.interactiveChanged("Local resolver set to auto", func() error {
+			return runtime.runConfigSet("local-resolver", "auto", "")
+		})
 	default:
 		return nil
 	}
@@ -228,7 +250,9 @@ func (runtime *Runtime) interactivePull(ctx context.Context) error {
 		return err
 	}
 	runtime.announceDirectCommand("dbs", "pull", profile)
-	return runtime.runPull(ctx, profile, false)
+	return runtime.interactiveChanged("Local database synchronized from "+projectIDValue+"/"+profile, func() error {
+		return runtime.runPull(ctx, profile, false)
+	})
 }
 
 func (runtime *Runtime) interactiveCreateSnapshot(ctx context.Context, projectIDValue string) error {
@@ -237,7 +261,9 @@ func (runtime *Runtime) interactiveCreateSnapshot(ctx context.Context, projectID
 		return err
 	}
 	runtime.announceDirectCommand("dbs", "snapshot", profile, "--project", projectIDValue)
-	return runtime.runSnapshot(ctx, profile, projectIDValue)
+	return runtime.interactiveChanged("Snapshot created from "+projectIDValue+"/"+profile, func() error {
+		return runtime.runSnapshot(ctx, profile, projectIDValue)
+	})
 }
 
 func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue string) error {
@@ -279,7 +305,9 @@ func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue s
 	}
 	if destination == "local" {
 		runtime.announceDirectCommand("dbs", "restore", path)
-		return runtime.runRestore(ctx, path, "", "", false)
+		return runtime.interactiveChanged("Snapshot restored to the local database", func() error {
+			return runtime.runRestore(ctx, path, "", "", false)
+		})
 	}
 	destinationProject, back, err := runtime.chooseProject("Select the destination project", false)
 	if err != nil || back {
@@ -290,7 +318,9 @@ func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue s
 		return err
 	}
 	runtime.announceDirectCommand("dbs", "restore", path, "--to", profile, "--project", destinationProject)
-	return runtime.runRestore(ctx, path, profile, destinationProject, false)
+	return runtime.interactiveChanged("Snapshot restored to "+destinationProject+"/"+profile, func() error {
+		return runtime.runRestore(ctx, path, profile, destinationProject, false)
+	})
 }
 
 func (runtime *Runtime) interactiveDeleteSnapshot(projectIDValue string) error {
@@ -319,7 +349,9 @@ func (runtime *Runtime) interactiveDeleteSnapshot(projectIDValue string) error {
 		return err
 	}
 	runtime.announceDirectCommand("dbs", "delete", path, "--project", projectIDValue)
-	return runtime.runDelete(path, projectIDValue, false)
+	return runtime.interactiveChanged("Snapshot moved to Trash", func() error {
+		return runtime.runDelete(path, projectIDValue, false)
+	})
 }
 
 func (runtime *Runtime) chooseProject(title string, allowCreate bool) (string, bool, error) {
@@ -424,7 +456,23 @@ func (runtime *Runtime) announceDirectCommand(arguments ...string) {
 	for _, argument := range arguments {
 		parts = append(parts, shellArgument(argument))
 	}
-	fmt.Fprintf(runtime.Out, "\nDirect command: %s\n\n", strings.Join(parts, " "))
+	fmt.Fprintf(runtime.Out, "\n%s\n\n", ui.CommandMessage(strings.Join(parts, " ")))
+}
+
+func (runtime *Runtime) interactiveChanged(message string, operation func() error) error {
+	if err := operation(); err != nil {
+		return err
+	}
+	fmt.Fprintf(runtime.Out, "\n%s\n\n", ui.SuccessMessage(message))
+	return nil
+}
+
+func (runtime *Runtime) interactiveViewed(message string, operation func() error) error {
+	if err := operation(); err != nil {
+		return err
+	}
+	fmt.Fprintf(runtime.Out, "\n%s\n\n", ui.InfoMessage(message))
+	return nil
 }
 
 func shellArgument(value string) string {

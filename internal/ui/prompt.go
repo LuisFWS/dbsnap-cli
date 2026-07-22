@@ -14,7 +14,8 @@ type Choice struct {
 
 func Prompt(title string) (string, error) {
 	var value string
-	err := huh.NewInput().Title(title).Value(&value).Run()
+	input := huh.NewInput().Title(title).Value(&value)
+	err := huh.NewForm(huh.NewGroup(input)).WithTheme(huh.ThemeCatppuccin()).Run()
 	return strings.TrimSpace(value), err
 }
 
@@ -27,6 +28,7 @@ func Choose(title string, choices []Choice) (string, error) {
 		options = append(options, huh.NewOption(choice.Label, choice.Value))
 	}
 	var value string
-	err := huh.NewSelect[string]().Title(title).Options(options...).Value(&value).Run()
+	selectField := huh.NewSelect[string]().Title(title).Options(options...).Value(&value)
+	err := huh.NewForm(huh.NewGroup(selectField)).WithTheme(huh.ThemeCatppuccin()).Run()
 	return value, err
 }

@@ -226,10 +226,15 @@ projects. The menu returns after each action. Before executing an action, it
 prints the equivalent non-interactive command:
 
 ```text
-Direct command: dbs snapshot production --project my-app
+Equivalent direct command
+  $ dbs snapshot production --project my-app
 ```
 
 Connection URLs and passwords are never included in that command.
+
+Interactive actions end with a visually distinct status such as
+`✓ Snapshot created` or `✗ connection unavailable`, making it clear what
+changed before the main menu is shown again.
 
 ## Command list
 

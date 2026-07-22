@@ -34,7 +34,8 @@ func newRootCommand(version string, runtime *Runtime) *cobra.Command {
 					return nil
 				}
 				if err := runtime.runInteractiveAction(cmd.Context(), string(action)); err != nil {
-					fmt.Fprintf(runtime.ErrOut, "Error: %v\n\n", err)
+					fmt.Fprintln(runtime.ErrOut, ui.ErrorMessage(err.Error()))
+					fmt.Fprintln(runtime.ErrOut)
 				}
 			}
 		},

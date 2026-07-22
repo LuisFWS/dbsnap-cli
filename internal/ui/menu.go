@@ -85,19 +85,19 @@ func (menu Menu) View() string {
 		return ""
 	}
 	var builder strings.Builder
-	builder.WriteString("DBS — database snapshots and safe synchronization\n\n")
+	builder.WriteString(RenderTitle())
+	builder.WriteString("\n\n")
 	if menu.summary != "" {
-		builder.WriteString(menu.summary)
+		builder.WriteString(RenderSummary(menu.summary))
 		builder.WriteString("\n\n")
 	}
 	for index, item := range menu.items {
-		cursor := "  "
-		if index == menu.cursor {
-			cursor = "> "
-		}
-		fmt.Fprintf(&builder, "%s%s\n", cursor, item.Label)
+		warning := item.Label == "Configure current project"
+		fmt.Fprintln(&builder, RenderMenuItem(item.Label, index == menu.cursor, warning))
 	}
-	builder.WriteString("\n↑/↓ navigate • enter select • q quit\n")
+	builder.WriteString("\n")
+	builder.WriteString(RenderFooter())
+	builder.WriteString("\n")
 	return builder.String()
 }
 
