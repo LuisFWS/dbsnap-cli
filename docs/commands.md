@@ -48,6 +48,10 @@ Local and saved-connection restores are separate snapshot submenu actions. Each
 option appears only when its destination is available, and the workflow does
 not ask the user to mix destination types in a shared selector.
 
+Interactive selectors support `←` and `Esc` to return exactly one level. The
+visible `← Back` option performs the same action. `← Back to main menu` remains
+an explicit shortcut to the root menu.
+
 ## `dbs init`
 
 ```bash

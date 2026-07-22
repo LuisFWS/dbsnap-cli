@@ -137,6 +137,27 @@ func TestSnapshotMenuOffersSavedConnectionRestoreSeparately(t *testing.T) {
 	require.Contains(t, labels, "Restore to saved connection")
 }
 
+func TestSnapshotSourceBackReturnsToSnapshotMenu(t *testing.T) {
+	root, _ := configuredLaravelProject(t)
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+	var titles []string
+	runtime.Choose = func(title string, _ []ui.Choice) (string, error) {
+		titles = append(titles, title)
+		switch len(titles) {
+		case 1:
+			return "create", nil
+		case 2:
+			return interactiveBack, nil
+		default:
+			return interactiveBack, nil
+		}
+	}
+
+	require.NoError(t, runtime.interactiveSnapshots(context.Background()))
+	require.Equal(t, []string{"Snapshots", "Select the snapshot source", "Snapshots"}, titles)
+}
+
 func TestProjectSelectorPlacesCurrentProjectFirst(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

@@ -66,7 +66,7 @@ func TestInteractiveSnapshotOffersLocalDatabaseFirst(t *testing.T) {
 		return interactiveBack, nil
 	}
 
-	require.NoError(t, runtime.interactiveCreateSnapshot(context.Background(), "mx2"))
+	require.ErrorIs(t, runtime.interactiveCreateSnapshot(context.Background(), "mx2"), errInteractivePrevious)
 
 	require.NotEmpty(t, received)
 	require.Equal(t, interactiveLocal, received[0].Value)

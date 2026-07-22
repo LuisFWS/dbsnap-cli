@@ -279,6 +279,11 @@ Primary submenus end with `← Back to main menu`. Selectors inside a workflow u
 `← Back`, making the destination explicit instead of relying on an undocumented
 keyboard shortcut.
 
+In interactive selectors, the left arrow or Escape returns one level. For
+example, pressing left while selecting a snapshot source returns to the
+Snapshots submenu; pressing it from the Snapshots submenu returns to the main
+menu. The shortcut is displayed below each selector.
+
 ## Command list
 
 | Command | Purpose |
