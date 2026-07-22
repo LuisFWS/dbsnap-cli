@@ -266,8 +266,12 @@ changed before the main menu is shown again.
 
 Snapshot lists use a dedicated result screen with the creation time in the
 local timezone, database, driver, source, human-readable size, abbreviated file
-path, and exact restore command. In interactive mode, DBS waits for Enter before
-returning to the main menu so the result is not visually lost.
+path, and exact restore command. After a completed interactive action, DBS asks
+whether to return to the main menu or exit, so the result is not visually lost.
+
+Primary submenus end with `← Back to main menu`. Selectors inside a workflow use
+`← Back`, making the destination explicit instead of relying on an undocumented
+keyboard shortcut.
 
 ## Command list
 

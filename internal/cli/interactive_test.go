@@ -28,6 +28,7 @@ func TestInteractiveConnectionActionPrintsEquivalentDirectCommand(t *testing.T) 
 	runtime.Choose = chooseByTitle(map[string]string{
 		"Connections":         "test",
 		"Select a connection": "profile:production",
+		"Next step":           interactiveBack,
 	})
 
 	require.NoError(t, runtime.runInteractiveAction(context.Background(), "connections"))
@@ -54,6 +55,7 @@ func TestInteractiveConfigMigratesLegacyConnectionAndPrintsCommand(t *testing.T)
 	runtime.Choose = chooseByTitle(map[string]string{
 		"Configuration":                 "default-source",
 		"Select the default connection": "profile:production",
+		"Next step":                     interactiveBack,
 	})
 
 	require.NoError(t, runtime.runInteractiveAction(context.Background(), "config"))
@@ -76,13 +78,27 @@ func TestAnnounceDirectCommandQuotesArgumentsForCopying(t *testing.T) {
 	require.Contains(t, output.String(), "$ dbs config set snapshots-dir '/tmp/My Backups'")
 }
 
-func TestPauseInteractiveResultWaitsForEnter(t *testing.T) {
-	output := &bytes.Buffer{}
-	runtime := NewRuntime(strings.NewReader("\n"), output, &bytes.Buffer{})
+func TestInteractiveNextStepCanExitDBS(t *testing.T) {
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Choose = func(title string, choices []ui.Choice) (string, error) {
+		require.Equal(t, "Next step", title)
+		require.Equal(t, "Back to main menu", choices[0].Label)
+		require.Equal(t, "Exit DBS", choices[1].Label)
+		return interactiveExit, nil
+	}
 
-	require.NoError(t, runtime.pauseInteractiveResult())
+	require.ErrorIs(t, runtime.interactiveNextStep(), errInteractiveExit)
+}
 
-	require.Contains(t, output.String(), "Press Enter to return to the menu")
+func TestSnapshotMenuNamesItsBackDestination(t *testing.T) {
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Choose = func(title string, choices []ui.Choice) (string, error) {
+		require.Equal(t, "Snapshots", title)
+		require.Equal(t, "← Back to main menu", choices[len(choices)-1].Label)
+		return interactiveBack, nil
+	}
+
+	require.NoError(t, runtime.interactiveSnapshots(context.Background()))
 }
 
 func TestProjectSelectorPlacesCurrentProjectFirst(t *testing.T) {

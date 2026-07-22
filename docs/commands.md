@@ -134,8 +134,9 @@ the flag, it lists the global snapshot store.
 
 Each snapshot is displayed as a separate block with its database, source,
 human-readable size, abbreviated path, and exact restore command. Dates are
-shown in the computer's local timezone. The interactive menu pauses after the
-list until Enter is pressed; the direct command exits normally after printing.
+shown in the computer's local timezone. After an interactive list or completed
+operation, the user can choose `Back to main menu` or `Exit DBS`; the direct
+command exits normally after printing.
 
 ## `dbs delete`
 

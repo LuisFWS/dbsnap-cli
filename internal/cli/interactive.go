@@ -1,11 +1,9 @@
 package cli
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -18,7 +16,10 @@ const (
 	interactiveBack       = "__dbs_back__"
 	interactiveNewProject = "__dbs_new_project__"
 	interactiveLocal      = "__dbs_local_snapshot__"
+	interactiveExit       = "__dbs_exit__"
 )
+
+var errInteractiveExit = errors.New("interactive exit requested")
 
 func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string) error {
 	switch action {
@@ -99,7 +100,7 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 		{Label: "Create snapshot", Value: "create"},
 		{Label: "Restore snapshot", Value: "restore"},
 		{Label: "Delete snapshot", Value: "delete"},
-		{Label: "Back", Value: interactiveBack},
+		{Label: "← Back to main menu", Value: interactiveBack},
 	})
 	if err != nil || action == interactiveBack {
 		return err
@@ -115,7 +116,7 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 			return err
 		}
 		fmt.Fprintf(runtime.Out, "\n%s\n\n", ui.InfoMessage("Snapshots listed for "+projectIDValue))
-		return runtime.pauseInteractiveResult()
+		return runtime.interactiveNextStep()
 	case "create":
 		return runtime.interactiveCreateSnapshot(ctx, projectIDValue)
 	case "restore":
@@ -134,7 +135,7 @@ func (runtime *Runtime) interactiveConnections() error {
 		{Label: "Edit connection", Value: "edit"},
 		{Label: "Remove connection", Value: "remove"},
 		{Label: "Validate connection", Value: "test"},
-		{Label: "Back", Value: interactiveBack},
+		{Label: "← Back to main menu", Value: interactiveBack},
 	})
 	if err != nil || action == interactiveBack {
 		return err
@@ -218,7 +219,7 @@ func (runtime *Runtime) interactiveConfig() error {
 		ui.Choice{Label: "Set local database URL variable", Value: "local-url-var"},
 		ui.Choice{Label: "Set local database driver variable", Value: "local-driver-var"},
 		ui.Choice{Label: "Set local resolver to auto", Value: "local-resolver"},
-		ui.Choice{Label: "Back", Value: interactiveBack},
+		ui.Choice{Label: "← Back to main menu", Value: interactiveBack},
 	)
 	action, err := runtime.choose("Configuration", choices)
 	if err != nil || action == interactiveBack {
@@ -342,7 +343,7 @@ func (runtime *Runtime) interactiveCreateSnapshot(ctx context.Context, projectID
 	if len(choices) == 0 {
 		return fmt.Errorf("project %q has no available snapshot sources; configure its local database or add a connection profile", projectIDValue)
 	}
-	choices = append(choices, ui.Choice{Label: "Back", Value: interactiveBack})
+	choices = append(choices, ui.Choice{Label: "← Back", Value: interactiveBack})
 	selected, err := runtime.choose("Select the snapshot source", choices)
 	if err != nil || selected == interactiveBack {
 		return err
@@ -383,13 +384,13 @@ func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue s
 	if len(choices) == 0 {
 		return fmt.Errorf("project %q has no snapshots to restore", projectIDValue)
 	}
-	choices = append(choices, ui.Choice{Label: "Back", Value: interactiveBack})
+	choices = append(choices, ui.Choice{Label: "← Back", Value: interactiveBack})
 	path, err := runtime.choose("Select the snapshot", choices)
 	if err != nil || path == interactiveBack {
 		return err
 	}
 
-	destinations := []ui.Choice{{Label: "Remote project connection", Value: "remote"}, {Label: "Back", Value: interactiveBack}}
+	destinations := []ui.Choice{{Label: "Remote project connection", Value: "remote"}, {Label: "← Back", Value: interactiveBack}}
 	if env.context != nil {
 		destinations = append([]ui.Choice{{Label: "Current local database", Value: "local"}}, destinations...)
 	}
@@ -433,7 +434,7 @@ func (runtime *Runtime) interactiveDeleteSnapshot(projectIDValue string) error {
 	if len(choices) == 0 {
 		return fmt.Errorf("project %q has no snapshots to delete", projectIDValue)
 	}
-	choices = append(choices, ui.Choice{Label: "Back", Value: interactiveBack})
+	choices = append(choices, ui.Choice{Label: "← Back", Value: interactiveBack})
 	path, err := runtime.choose("Select the snapshot to move to Trash", choices)
 	if err != nil || path == interactiveBack {
 		return err
@@ -474,7 +475,7 @@ func (runtime *Runtime) chooseProject(title string, allowCreate bool) (string, b
 	if allowCreate {
 		choices = append(choices, ui.Choice{Label: "Create project without a directory", Value: interactiveNewProject})
 	}
-	choices = append(choices, ui.Choice{Label: "Back", Value: interactiveBack})
+	choices = append(choices, ui.Choice{Label: "← Back to main menu", Value: interactiveBack})
 	selected, err := runtime.choose(title, choices)
 	if err != nil {
 		return "", false, err
@@ -524,7 +525,7 @@ func (runtime *Runtime) chooseProfile(projectIDValue, title string, includeLegac
 	if len(choices) == 0 {
 		return "", false, fmt.Errorf("project %q has no connection profiles", projectIDValue)
 	}
-	choices = append(choices, ui.Choice{Label: "Back", Value: interactiveBack})
+	choices = append(choices, ui.Choice{Label: "← Back", Value: interactiveBack})
 	selected, err := runtime.choose(title, choices)
 	if err != nil {
 		return "", false, err
@@ -562,7 +563,7 @@ func (runtime *Runtime) interactiveChanged(message string, operation func() erro
 		return err
 	}
 	fmt.Fprintf(runtime.Out, "\n%s\n\n", ui.SuccessMessage(message))
-	return nil
+	return runtime.interactiveNextStep()
 }
 
 func (runtime *Runtime) interactiveViewed(message string, operation func() error) error {
@@ -570,18 +571,19 @@ func (runtime *Runtime) interactiveViewed(message string, operation func() error
 		return err
 	}
 	fmt.Fprintf(runtime.Out, "\n%s\n\n", ui.InfoMessage(message))
-	return nil
+	return runtime.interactiveNextStep()
 }
 
-func (runtime *Runtime) pauseInteractiveResult() error {
-	fmt.Fprint(runtime.Out, ui.RenderPause())
-	if runtime.reader == nil {
-		runtime.reader = bufio.NewReader(runtime.In)
+func (runtime *Runtime) interactiveNextStep() error {
+	selected, err := runtime.choose("Next step", []ui.Choice{
+		{Label: "Back to main menu", Value: interactiveBack},
+		{Label: "Exit DBS", Value: interactiveExit},
+	})
+	if err != nil {
+		return err
 	}
-	_, err := runtime.reader.ReadString('\n')
-	fmt.Fprintln(runtime.Out)
-	if err != nil && !errors.Is(err, io.EOF) {
-		return errors.New("could not wait for the menu confirmation")
+	if selected == interactiveExit {
+		return errInteractiveExit
 	}
 	return nil
 }

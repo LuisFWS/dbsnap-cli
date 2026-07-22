@@ -87,10 +87,6 @@ func RenderCommandField(label, command string) string {
 	return mutedStyle.Render(fmt.Sprintf("  %-10s", label)) + inlineCommandStyle.Render("$ "+command)
 }
 
-func RenderPause() string {
-	return mutedStyle.Render("Press Enter to return to the menu")
-}
-
 func CommandMessage(command string) string {
 	return mutedStyle.Render("Equivalent direct command") + "\n" + commandStyle.Render("$ "+command)
 }

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -41,7 +42,9 @@ func newRootCommand(version string, runtime *Runtime) *cobra.Command {
 				if action == "" {
 					return nil
 				}
-				if err := runtime.runInteractiveAction(cmd.Context(), string(action)); err != nil {
+				if err := runtime.runInteractiveAction(cmd.Context(), string(action)); errors.Is(err, errInteractiveExit) {
+					return nil
+				} else if err != nil {
 					fmt.Fprintln(runtime.ErrOut, ui.ErrorMessage(err.Error()))
 					fmt.Fprintln(runtime.ErrOut)
 				}
