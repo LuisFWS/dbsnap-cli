@@ -22,8 +22,9 @@
 DBS orchestrates logical dumps. It is not a replacement for physical backups,
 WAL/PITR, server retention, or managed backup services.
 
-Before the first remote restore, inspect the destination profile with
-`dbs connections list`, validate it with `dbs connections test <profile>`,
+Before the first remote restore, inspect the project and destination profile
+with `dbs connections list`, validate it with
+`dbs connections test <profile>`,
 inspect the displayed restore plan, and confirm that the snapshot is from the
 intended source. Keep server-side backups and recovery procedures in place even
 when using DBS successfully.

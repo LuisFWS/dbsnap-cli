@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"sort"
 	"strings"
 
 	"github.com/LuisFWS/dbs/internal/config"
@@ -40,12 +39,17 @@ func newConfigCommand(runtime *Runtime) *cobra.Command {
 	command := &cobra.Command{Use: "config", Short: "Inspect and update DBS configuration"}
 	command.AddCommand(&cobra.Command{Use: "show", Short: "Show effective configuration with secrets masked", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runConfigShow() }})
-	command.AddCommand(&cobra.Command{
+	var projectIDValue string
+	setCommand := &cobra.Command{
 		Use:   "set <key> <value>",
 		Short: "Set snapshots-dir, project-snapshots-dir, or default-source",
 		Args:  cobra.ExactArgs(2),
-		RunE:  func(cmd *cobra.Command, args []string) error { return runtime.runConfigSet(args[0], args[1]) },
-	})
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runtime.runConfigSet(args[0], args[1], projectIDValue)
+		},
+	}
+	setCommand.Flags().StringVar(&projectIDValue, "project", "", "project ID for default-source")
+	command.AddCommand(setCommand)
 	return command
 }
 
@@ -65,13 +69,16 @@ func (runtime *Runtime) runConfigShow() error {
 	if env.effective.DefaultSource != "" {
 		fmt.Fprintf(runtime.Out, "default_source: %s\n", env.effective.DefaultSource)
 	}
-	fmt.Fprintf(runtime.Out, "connections: %s\n", strings.Join(sortedProfileNames(env.effective.Global), ", "))
-	projectNames := make([]string, 0, len(env.effective.Global.Projects))
-	for name := range env.effective.Global.Projects {
-		projectNames = append(projectNames, name)
+	if env.effective.ProjectID != "" {
+		fmt.Fprintf(runtime.Out, "connections: %s\n", strings.Join(sortedProfileNames(env.effective.Connections), ", "))
+	} else {
+		fmt.Fprintln(runtime.Out, "connections: select a project with --project where supported")
 	}
-	sort.Strings(projectNames)
+	projectNames := sortedProjectNames(env.effective.Global.Projects)
 	fmt.Fprintf(runtime.Out, "projects: %s\n", strings.Join(projectNames, ", "))
+	if len(env.effective.Global.LegacyConnections) > 0 {
+		fmt.Fprintf(runtime.Out, "unassigned_connections: %s\n", strings.Join(sortedProfileNames(env.effective.Global.LegacyConnections), ", "))
+	}
 	return nil
 }
 
@@ -112,12 +119,20 @@ func (runtime *Runtime) runDoctor() error {
 	if err != nil {
 		return err
 	}
-	for _, name := range sortedProfileNames(env.effective.Global) {
-		if _, err := runtime.resolveProfile(env.effective, name); err != nil {
-			fmt.Fprintf(runtime.Out, "Profile %s: unavailable (%v)\n", name, err)
-		} else {
-			fmt.Fprintf(runtime.Out, "Profile %s: ok\n", name)
+	for _, projectIDValue := range sortedProjectNames(env.effective.Global.Projects) {
+		projectEffective := env.effective
+		projectEffective.ProjectID = projectIDValue
+		projectEffective.Connections = env.effective.Global.ConnectionsForProject(projectIDValue)
+		for _, name := range sortedProfileNames(projectEffective.Connections) {
+			if _, err := runtime.resolveProfile(projectEffective, name); err != nil {
+				fmt.Fprintf(runtime.Out, "Profile %s/%s: unavailable (%v)\n", projectIDValue, name, err)
+			} else {
+				fmt.Fprintf(runtime.Out, "Profile %s/%s: ok\n", projectIDValue, name)
+			}
 		}
+	}
+	for _, name := range sortedProfileNames(env.effective.Global.LegacyConnections) {
+		fmt.Fprintf(runtime.Out, "Profile (unassigned)/%s: assign it to a project\n", name)
 	}
 	return nil
 }

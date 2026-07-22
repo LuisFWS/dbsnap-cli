@@ -52,6 +52,7 @@ func Load(globalPath, projectPath string) (Effective, error) {
 	}
 	if found {
 		effective.DefaultSource = globalProject.DefaultSource
+		effective.Connections = global.ConnectionsForProject(effective.ProjectID)
 		effective.Local = globalProject.Local
 	}
 	if project.Local != nil {

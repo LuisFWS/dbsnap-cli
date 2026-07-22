@@ -75,9 +75,12 @@ func (runtime *Runtime) load(requireProject bool) (environment, error) {
 }
 
 func (runtime *Runtime) resolveProfile(effective config.Effective, name string) (connection.Connection, error) {
-	profile, ok := effective.Global.Connections[name]
+	profile, ok := effective.Connections[name]
 	if !ok || profile.URL == "" {
-		return connection.Connection{}, fmt.Errorf("connection profile %q was not found", name)
+		if effective.ProjectID == "" {
+			return connection.Connection{}, errors.New("a project is required to select a connection profile")
+		}
+		return connection.Connection{}, fmt.Errorf("connection profile %q was not found in project %q", name, effective.ProjectID)
 	}
 	value, err := (secrets.Resolver{}).Resolve(profile.URL)
 	if err != nil {
@@ -192,13 +195,31 @@ func (runtime *Runtime) resolveSnapshot(store snapshot.Store, value string) (str
 	return "", fmt.Errorf("snapshot %q was not found", value)
 }
 
-func sortedProfileNames(global config.Global) []string {
-	names := make([]string, 0, len(global.Connections))
-	for name := range global.Connections {
+func sortedProfileNames(connections map[string]config.ConnectionProfile) []string {
+	names := make([]string, 0, len(connections))
+	for name := range connections {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	return names
+}
+
+func selectProject(env *environment, requested string) (config.Project, error) {
+	projectIDValue := strings.TrimSpace(requested)
+	if projectIDValue == "" {
+		projectIDValue = env.effective.ProjectID
+	}
+	if projectIDValue == "" {
+		return config.Project{}, errors.New("a project is required; run inside a configured project or pass --project")
+	}
+	projectEntry, exists := env.effective.Global.Projects[projectIDValue]
+	if !exists {
+		return config.Project{}, fmt.Errorf("project %q was not found", projectIDValue)
+	}
+	env.effective.ProjectID = projectIDValue
+	env.effective.DefaultSource = projectEntry.DefaultSource
+	env.effective.Connections = env.effective.Global.ConnectionsForProject(projectIDValue)
+	return projectEntry, nil
 }
 
 func expandUserPath(value string) (string, error) {
@@ -224,11 +245,11 @@ func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string)
 		}
 		return runtime.runPull(ctx, profile, false)
 	case "snapshot":
-		profile, err := ui.Prompt("Source profile")
+		profile, err := ui.Prompt("Source profile (leave blank for project default)")
 		if err != nil {
 			return err
 		}
-		return runtime.runSnapshot(ctx, profile)
+		return runtime.runSnapshot(ctx, profile, "")
 	case "restore":
 		path, err := ui.Prompt("Snapshot path or name")
 		if err != nil {
@@ -238,11 +259,11 @@ func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string)
 		if err != nil {
 			return err
 		}
-		return runtime.runRestore(ctx, path, profile, false)
+		return runtime.runRestore(ctx, path, profile, "", false)
 	case "list":
 		return runtime.runList()
 	case "connections":
-		return runtime.runConnections()
+		return runtime.runConnections("")
 	case "init":
 		return runtime.runInit()
 	case "doctor":
@@ -258,7 +279,7 @@ func (runtime *Runtime) interactiveSummary() string {
 		return "Configuration unavailable: " + err.Error()
 	}
 	if env.context == nil {
-		return "No project detected; global connection profiles are available."
+		return "No project detected; pass --project to select a configured project."
 	}
 	projectName := env.effective.ProjectID
 	if projectName == "" {

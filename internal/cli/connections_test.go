@@ -21,44 +21,97 @@ func TestConnectionsCommandRegistersManagementSubcommands(t *testing.T) {
 	for _, name := range []string{"list", "add", "edit", "remove", "test"} {
 		require.True(t, names[name], name)
 	}
+	require.NotNil(t, command.PersistentFlags().Lookup("project"))
 }
 
-func TestConnectionAddAndListMasksDirectURL(t *testing.T) {
+func TestConnectionAddScopesToCurrentProjectAndSetsFirstAsDefault(t *testing.T) {
+	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	require.NoError(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}\n"), 0o600))
 	output := &bytes.Buffer{}
 	runtime := NewRuntime(strings.NewReader("postgresql://user:secret@database.example.com:5432/app\n"), output, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+	require.NoError(t, runtime.runInit())
 
-	require.NoError(t, runtime.runConnectionAdd("production"))
+	require.NoError(t, runtime.runConnectionAdd("production", ""))
 
 	path, err := config.GlobalPath()
 	require.NoError(t, err)
+	effective, err := config.Load(path, filepath.Join(root, ".dbsync.yml"))
+	require.NoError(t, err)
+	require.Empty(t, effective.Global.LegacyConnections)
+	require.Contains(t, effective.Global.Projects[effective.ProjectID].Connections, "production")
+	require.Equal(t, "production", effective.DefaultSource)
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 
 	output.Reset()
-	require.NoError(t, runtime.runConnections())
+	require.NoError(t, runtime.runConnections(""))
+	require.Contains(t, output.String(), "PROJECT")
+	require.Contains(t, output.String(), effective.ProjectID)
 	require.Contains(t, output.String(), "production")
-	require.Contains(t, output.String(), "postgres")
+	require.Contains(t, output.String(), "yes")
 	require.NotContains(t, output.String(), "secret")
 	require.NotContains(t, output.String(), "database.example.com")
 }
 
-func TestConnectionListDoesNotResolveOnePasswordReference(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	path := filepath.Join(dir, "dbs", "config.yml")
-	global := config.Global{Connections: map[string]config.ConnectionProfile{
-		"production": {URL: "op://Private/Production/database_url"},
-	}}
-	require.NoError(t, config.WriteGlobal(path, global))
+func TestConnectionAddSupportsProjectWithoutDirectory(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	runtime := NewRuntime(strings.NewReader("postgresql://user:secret@host/app\n"), &bytes.Buffer{}, &bytes.Buffer{})
+
+	require.NoError(t, runtime.runConnectionAdd("production", "logical-project"))
+
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	effective, err := config.Load(path, "")
+	require.NoError(t, err)
+	projectEntry := effective.Global.Projects["logical-project"]
+	require.Empty(t, projectEntry.Directory)
+	require.Equal(t, "production", projectEntry.DefaultSource)
+	require.Contains(t, projectEntry.Connections, "production")
+}
+
+func TestConnectionListShowsSameProfileNameUnderDifferentProjects(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	require.NoError(t, config.WriteGlobal(path, config.Global{Projects: map[string]config.Project{
+		"app-one": {DefaultSource: "production", Connections: map[string]config.ConnectionProfile{
+			"production": {URL: "postgresql://user:secret@one.example.com/app_one"},
+		}},
+		"app-two": {DefaultSource: "production", Connections: map[string]config.ConnectionProfile{
+			"production": {URL: "postgresql://user:secret@two.example.com/app_two"},
+		}},
+	}}))
 	output := &bytes.Buffer{}
 	runtime := NewRuntime(strings.NewReader(""), output, &bytes.Buffer{})
 
-	require.NoError(t, runtime.runConnections())
+	require.NoError(t, runtime.runConnections(""))
 
+	require.Contains(t, output.String(), "app-one")
+	require.Contains(t, output.String(), "app-two")
+	require.Contains(t, output.String(), "app_one")
+	require.Contains(t, output.String(), "app_two")
+}
+
+func TestConnectionListDoesNotResolveOnePasswordReference(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	require.NoError(t, config.WriteGlobal(path, config.Global{Projects: map[string]config.Project{
+		"app": {DefaultSource: "production", Connections: map[string]config.ConnectionProfile{
+			"production": {URL: "op://Private/Production/database_url"},
+		}},
+	}}))
+	output := &bytes.Buffer{}
+	runtime := NewRuntime(strings.NewReader(""), output, &bytes.Buffer{})
+
+	require.NoError(t, runtime.runConnections(""))
+
+	require.Contains(t, output.String(), "app")
 	require.Contains(t, output.String(), "production")
-	require.Contains(t, output.String(), "1password")
+	require.Contains(t, output.String(), "1Password")
 	require.NotContains(t, output.String(), "Private/Production")
 }
 
@@ -66,7 +119,7 @@ func TestConfigSetGlobalSnapshotsDirectory(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
 
-	require.NoError(t, runtime.runConfigSet("snapshots-dir", "/tmp/dbs-snapshots"))
+	require.NoError(t, runtime.runConfigSet("snapshots-dir", "/tmp/dbs-snapshots", ""))
 
 	path, err := config.GlobalPath()
 	require.NoError(t, err)
@@ -82,7 +135,7 @@ func TestConfigSetProjectSnapshotsDirectory(t *testing.T) {
 	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
 	runtime.Getwd = func() (string, error) { return root, nil }
 
-	require.NoError(t, runtime.runConfigSet("project-snapshots-dir", "/tmp/project-snapshots"))
+	require.NoError(t, runtime.runConfigSet("project-snapshots-dir", "/tmp/project-snapshots", ""))
 
 	projectPath := filepath.Join(root, ".dbsync.yml")
 	contents, err := os.ReadFile(projectPath)
@@ -91,37 +144,102 @@ func TestConfigSetProjectSnapshotsDirectory(t *testing.T) {
 	require.NotContains(t, string(contents), "local: null")
 }
 
-func TestConfigSetProjectDefaultSource(t *testing.T) {
+func TestConfigSetProjectDefaultSourceMigratesLegacyConnection(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	require.NoError(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}\n"), 0o600))
 	path, err := config.GlobalPath()
 	require.NoError(t, err)
-	require.NoError(t, config.WriteGlobal(path, config.Global{Connections: map[string]config.ConnectionProfile{
-		"production": {URL: "postgresql://user:secret@host/app"},
-	}}))
+	require.NoError(t, config.WriteGlobal(path, config.Global{
+		LegacyConnections: map[string]config.ConnectionProfile{
+			"production": {URL: "postgresql://user:secret@host/app"},
+		},
+		Projects: map[string]config.Project{
+			"crm-basic": {Directory: root},
+		},
+	}))
 	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
 	runtime.Getwd = func() (string, error) { return root, nil }
 
-	require.NoError(t, runtime.runConfigSet("default-source", "production"))
+	require.NoError(t, runtime.runConfigSet("default-source", "production", ""))
 
 	effective, err := config.Load(path, filepath.Join(root, ".dbsync.yml"))
 	require.NoError(t, err)
 	require.Equal(t, "production", effective.DefaultSource)
+	require.Contains(t, effective.Global.Projects["crm-basic"].Connections, "production")
+	require.NotContains(t, effective.Global.LegacyConnections, "production")
 }
 
-func TestConnectionRemoveWithYesDeletesProfile(t *testing.T) {
+func TestConfigSetDefaultSourceSupportsProjectWithoutDirectory(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path, err := config.GlobalPath()
 	require.NoError(t, err)
-	require.NoError(t, config.WriteGlobal(path, config.Global{Connections: map[string]config.ConnectionProfile{
-		"production": {URL: "postgresql://user:secret@host/app"},
+	require.NoError(t, config.WriteGlobal(path, config.Global{Projects: map[string]config.Project{
+		"logical-project": {Connections: map[string]config.ConnectionProfile{
+			"staging": {URL: "postgresql://user:secret@host/app"},
+		}},
 	}}))
 	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
 
-	require.NoError(t, runtime.runConnectionRemove("production", true))
+	require.NoError(t, runtime.runConfigSet("default-source", "staging", "logical-project"))
 
 	effective, err := config.Load(path, "")
 	require.NoError(t, err)
-	require.NotContains(t, effective.Global.Connections, "production")
+	require.Equal(t, "staging", effective.Global.Projects["logical-project"].DefaultSource)
+}
+
+func TestConfigSetDefaultSourceDoesNotDeleteUnrelatedLegacyProfile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	require.NoError(t, config.WriteGlobal(path, config.Global{
+		LegacyConnections: map[string]config.ConnectionProfile{
+			"production": {URL: "postgresql://legacy:secret@legacy-host/legacy"},
+		},
+		Projects: map[string]config.Project{
+			"app": {Connections: map[string]config.ConnectionProfile{
+				"production": {URL: "postgresql://app:secret@app-host/app"},
+			}},
+		},
+	}))
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+
+	require.NoError(t, runtime.runConfigSet("default-source", "production", "app"))
+
+	effective, err := config.Load(path, "")
+	require.NoError(t, err)
+	require.Contains(t, effective.Global.LegacyConnections, "production")
+}
+
+func TestConnectionRemoveWithYesDeletesOnlyProjectProfileAndClearsDefault(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	require.NoError(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}\n"), 0o600))
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	require.NoError(t, config.WriteGlobal(path, config.Global{Projects: map[string]config.Project{
+		"crm-basic": {
+			Directory: root, DefaultSource: "production",
+			Connections: map[string]config.ConnectionProfile{
+				"production": {URL: "postgresql://user:secret@host/app"},
+			},
+		},
+	}}))
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+
+	require.NoError(t, runtime.runConnectionRemove("production", "", true))
+
+	effective, err := config.Load(path, "")
+	require.NoError(t, err)
+	projectEntry := effective.Global.Projects["crm-basic"]
+	require.NotContains(t, projectEntry.Connections, "production")
+	require.Empty(t, projectEntry.DefaultSource)
+}
+
+func TestSnapshotCommandAllowsProjectDefaultProfile(t *testing.T) {
+	command := newSnapshotCommand(NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}))
+
+	require.NoError(t, command.Args(command, []string{}))
+	require.NotNil(t, command.Flags().Lookup("project"))
 }

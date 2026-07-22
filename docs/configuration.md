@@ -34,16 +34,15 @@ shell history. Manual YAML editing remains supported.
 storage:
   snapshots_dir: ~/DatabaseBackups
 
-connections:
-  production:
-    url: "op://Private/My App Production/database_url"
-  staging:
-    url: "postgresql://user:password@db.example.com:5432/app"
-
 projects:
   my-app:
     directory: ~/Projects/my-app
     default_source: production
+    connections:
+      production:
+        url: "op://Private/My App Production/database_url"
+      staging:
+        url: "postgresql://user:password@db.example.com:5432/app"
     local:
       resolver: auto
 ```
@@ -54,10 +53,11 @@ projects:
 | --- | --- | --- |
 | `snapshots_dir` | No | Default snapshot root. Falls back to `~/DatabaseBackups`. |
 
-### `connections`
+### Project `connections`
 
-Each map key is a profile name accepted by `pull`, `snapshot`, and
-`restore --to`.
+Connections belong to a project. Each connection map key is a profile name
+accepted by `pull`, `snapshot`, and `restore --to` while that project is
+selected. Different projects may each have a profile named `production`.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
@@ -70,9 +70,11 @@ percent-encoded.
 For 1Password, store the complete database URL in a field and reference it:
 
 ```yaml
-connections:
-  production:
-    url: "op://Private/My App Production/database_url"
+projects:
+  my-app:
+    connections:
+      production:
+        url: "op://Private/My App Production/database_url"
 ```
 
 Verify the reference independently if necessary:
@@ -87,8 +89,9 @@ Do not paste the resolved value into logs, issues, or `.dbsync.yml`.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `directory` | Yes | Project or monorepo directory associated with the ID. |
-| `default_source` | No | Profile used by `dbs pull` when no argument is supplied. |
+| `directory` | No | Project or monorepo directory associated with the ID. |
+| `default_source` | No | Profile used by `dbs pull` or `dbs snapshot` when no profile is supplied. |
+| `connections` | No | Private remote connection profiles belonging to this project. |
 | `local` | No | Local resolver configuration. `auto` shorthand or a mapping is accepted. |
 
 Both forms below are valid:

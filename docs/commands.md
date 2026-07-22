@@ -27,8 +27,9 @@ The same safety policies are used by the menu and direct commands.
 dbs init
 ```
 
-Detects the current Laravel or Prisma project, writes a no-secret
-`.dbsync.yml`, and creates or updates the matching global project entry.
+Detects the current Laravel, Prisma, or package-based project, writes a
+no-secret `.dbsync.yml`, and creates or updates the matching global project
+entry.
 
 ## `dbs pull`
 
@@ -47,11 +48,13 @@ changed.
 ## `dbs snapshot`
 
 ```bash
-dbs snapshot <profile>
+dbs snapshot [profile]
+dbs snapshot --project <project>
 ```
 
-Creates a read-only snapshot from an explicit global profile. It works inside
-or outside a project.
+Creates a read-only snapshot from a project profile. When `profile` is omitted,
+DBS uses that project's `default_source`. Inside a configured directory, the
+project is inferred. Outside it, pass `--project`.
 
 ## `dbs restore`
 
@@ -66,6 +69,7 @@ Remote destination:
 
 ```bash
 dbs restore <snapshot> --to <profile>
+dbs restore <snapshot> --to <profile> --project <project>
 ```
 
 `snapshot` may be an absolute path, a relative path to an existing file, an
@@ -80,6 +84,9 @@ always requires all of the following:
 3. typing the exact destination database name.
 
 Passing `--yes` does not bypass remote confirmation.
+
+The remote profile belongs to the current project. Pass `--project` when the
+command is executed outside that project's directory.
 
 ## `dbs list`
 
@@ -96,21 +103,25 @@ dbs connections
 dbs connections list
 ```
 
-Both forms list global profiles. Direct URLs are parsed and displayed with the
-normalized driver, masked host, and database. An `op://` value is displayed
-only as a 1Password reference and is never resolved by this command.
+Both forms list profiles grouped by project, including project ID, connection
+name, normalized driver, masked host, database, and default status. Use
+`--project <project>` to filter the table. An `op://` value is displayed only
+as a 1Password reference and is never resolved by this command.
 
 ### Add or edit a profile
 
 ```bash
 dbs connections add <name>
 dbs connections edit <name>
+dbs connections add <name> --project <project>
 ```
 
 DBS prompts for a supported database URL or an `op://vault/item/field`
 reference. The value is not echoed in an interactive terminal, so it does not
 need to be supplied as a command-line argument. Direct URLs are validated
-before being saved.
+before being saved. The current project is inferred from the directory. Pass
+`--project` outside a project; a new project entry without a directory is
+created when necessary. The first connection becomes its default source.
 
 ### Remove a profile
 
@@ -145,12 +156,14 @@ source, connection names, and project names. URLs and credentials are omitted.
 dbs config set snapshots-dir <directory>
 dbs config set project-snapshots-dir <directory>
 dbs config set default-source <profile>
+dbs config set default-source <profile> --project <project>
 ```
 
 - `snapshots-dir` updates the private global configuration.
 - `project-snapshots-dir` updates `.dbsync.yml` for the detected project.
-- `default-source` associates an existing global profile with the detected
-  project.
+- `default-source` selects an existing profile in the detected or explicit
+  project. It also migrates a matching profile from the legacy top-level
+  configuration when necessary.
 
 ## `dbs doctor`
 

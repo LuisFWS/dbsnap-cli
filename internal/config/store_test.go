@@ -69,6 +69,9 @@ projects:
   app:
     directory: /workspace/app
     default_source: production
+    connections:
+      production:
+        url: postgresql://user:secret@host/app
     local:
       resolver: auto
       url_var: GLOBAL_DATABASE_URL
@@ -83,8 +86,31 @@ local:
 
 	require.NoError(t, err)
 	require.Equal(t, "production", effective.DefaultSource)
+	require.Contains(t, effective.Connections, "production")
 	require.Equal(t, "auto", effective.Local.Resolver)
 	require.Equal(t, "PROJECT_DATABASE_URL", effective.Local.URLVar)
+}
+
+func TestLoadSupportsLegacyDefaultSourceUntilConnectionIsMigrated(t *testing.T) {
+	dir := t.TempDir()
+	globalPath := filepath.Join(dir, "config.yml")
+	projectPath := filepath.Join(dir, ".dbsync.yml")
+	require.NoError(t, os.WriteFile(globalPath, []byte(`
+connections:
+  production:
+    url: postgresql://user:secret@host/app
+projects:
+  app:
+    directory: `+dir+`
+    default_source: production
+`), 0o600))
+	require.NoError(t, os.WriteFile(projectPath, []byte("project: app\n"), 0o600))
+
+	effective, err := Load(globalPath, projectPath)
+
+	require.NoError(t, err)
+	require.Contains(t, effective.Connections, "production")
+	require.Contains(t, effective.Global.LegacyConnections, "production")
 }
 
 func TestLoadMatchesGlobalProjectByDirectoryWithoutProjectFile(t *testing.T) {

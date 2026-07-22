@@ -9,10 +9,13 @@ import (
 	"github.com/LuisFWS/dbs/internal/config"
 )
 
-func (runtime *Runtime) runConfigSet(key, value string) error {
+func (runtime *Runtime) runConfigSet(key, value, requestedProject string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return errors.New("configuration value cannot be empty")
+	}
+	if requestedProject != "" && key != "default-source" {
+		return errors.New("--project is supported only when setting default-source")
 	}
 	switch key {
 	case "snapshots-dir":
@@ -45,31 +48,33 @@ func (runtime *Runtime) runConfigSet(key, value string) error {
 		fmt.Fprintf(runtime.Out, "Project snapshot directory set to %s\n", value)
 		return nil
 	case "default-source":
-		env, err := runtime.load(true)
+		global, path, projectIDValue, projectDirectory, err := runtime.configProject(requestedProject)
 		if err != nil {
 			return err
 		}
-		if _, exists := env.effective.Global.Connections[value]; !exists {
-			return fmt.Errorf("connection profile %q was not found", value)
-		}
-		projectIDValue := env.effective.ProjectID
-		if projectIDValue == "" {
-			projectIDValue = env.effective.Project.Project
-		}
-		if projectIDValue == "" {
-			projectIDValue = projectID(filepath.Base(env.context.Root))
-		}
-		global := env.effective.Global
 		if global.Projects == nil {
 			global.Projects = make(map[string]config.Project)
 		}
 		projectEntry := global.Projects[projectIDValue]
-		projectEntry.Directory = env.context.Root
+		migratedLegacy := false
+		if _, exists := projectEntry.Connections[value]; !exists {
+			legacy, legacyExists := global.LegacyConnections[value]
+			if !legacyExists {
+				return fmt.Errorf("connection profile %q was not found in project %q", value, projectIDValue)
+			}
+			if projectEntry.Connections == nil {
+				projectEntry.Connections = make(map[string]config.ConnectionProfile)
+			}
+			projectEntry.Connections[value] = legacy
+			migratedLegacy = true
+		}
+		if projectDirectory != "" {
+			projectEntry.Directory = projectDirectory
+		}
 		projectEntry.DefaultSource = value
 		global.Projects[projectIDValue] = projectEntry
-		path, err := config.GlobalPath()
-		if err != nil {
-			return err
+		if migratedLegacy && !legacyConnectionRequiredByAnotherProject(global, projectIDValue, value) {
+			delete(global.LegacyConnections, value)
 		}
 		if err := config.WriteGlobal(path, global); err != nil {
 			return err
@@ -79,4 +84,49 @@ func (runtime *Runtime) runConfigSet(key, value string) error {
 	default:
 		return errors.New("unsupported configuration key; use snapshots-dir, project-snapshots-dir, or default-source")
 	}
+}
+
+func (runtime *Runtime) configProject(requested string) (config.Global, string, string, string, error) {
+	if requested != "" {
+		if err := validateProjectID(requested); err != nil {
+			return config.Global{}, "", "", "", err
+		}
+		global, path, err := runtime.loadGlobalConfig()
+		if err != nil {
+			return config.Global{}, "", "", "", err
+		}
+		projectEntry, exists := global.Projects[requested]
+		if !exists {
+			return config.Global{}, "", "", "", fmt.Errorf("project %q was not found", requested)
+		}
+		return global, path, requested, projectEntry.Directory, nil
+	}
+	env, err := runtime.load(true)
+	if err != nil {
+		return config.Global{}, "", "", "", err
+	}
+	projectIDValue := env.effective.ProjectID
+	if projectIDValue == "" {
+		projectIDValue = env.effective.Project.Project
+	}
+	if projectIDValue == "" {
+		projectIDValue = projectID(filepath.Base(env.context.Root))
+	}
+	path, err := config.GlobalPath()
+	if err != nil {
+		return config.Global{}, "", "", "", err
+	}
+	return env.effective.Global, path, projectIDValue, env.context.Root, nil
+}
+
+func legacyConnectionRequiredByAnotherProject(global config.Global, selectedProject, profile string) bool {
+	for projectIDValue, projectEntry := range global.Projects {
+		if projectIDValue == selectedProject || projectEntry.DefaultSource != profile {
+			continue
+		}
+		if _, migrated := projectEntry.Connections[profile]; !migrated {
+			return true
+		}
+	}
+	return false
 }

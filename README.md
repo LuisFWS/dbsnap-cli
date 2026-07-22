@@ -83,14 +83,14 @@ dbs connections test production
 
 `add` asks for a PostgreSQL, MySQL, or MariaDB URL, or an `op://` reference.
 The value is not echoed while typing in an interactive terminal and is stored
-only in the private global configuration file.
+only in the private global configuration file. When run inside a configured
+project, the profile belongs to that project. The first profile is selected as
+the project's default source automatically.
 
-Configure the snapshot directory and make the new profile the default source
-for the current project:
+Configure the snapshot directory if the default is not suitable:
 
 ```bash
 dbs config set snapshots-dir ~/DatabaseBackups
-dbs config set default-source production
 ```
 
 The resulting `~/.config/dbs/config.yml` is equivalent to:
@@ -99,14 +99,13 @@ The resulting `~/.config/dbs/config.yml` is equivalent to:
 storage:
   snapshots_dir: ~/DatabaseBackups
 
-connections:
-  production:
-    url: "op://Private/My App Production/database_url"
-
 projects:
   my-app:
     directory: ~/Projects/my-app
     default_source: production
+    connections:
+      production:
+        url: "op://Private/My App Production/database_url"
     local:
       resolver: auto
 ```
@@ -114,9 +113,11 @@ projects:
 A profile may contain a direct URL instead:
 
 ```yaml
-connections:
-  staging:
-    url: "postgresql://user:password@db.example.com:5432/app"
+projects:
+  my-app:
+    connections:
+      staging:
+        url: "postgresql://user:password@db.example.com:5432/app"
 ```
 
 Percent-encode reserved characters in usernames and passwords. Prefer
@@ -176,10 +177,18 @@ dbs pull staging --yes
 
 ## Common workflows
 
-Create a read-only snapshot from any directory:
+Create a read-only snapshot using the current project's default source:
 
 ```bash
-dbs snapshot production
+dbs snapshot
+```
+
+Choose another profile in the same project, or select a project when outside
+its directory:
+
+```bash
+dbs snapshot staging
+dbs snapshot --project my-app
 ```
 
 Restore a snapshot to the detected local database:
@@ -206,24 +215,25 @@ Run `dbs` without arguments to open the interactive menu.
 | Command | Purpose |
 | --- | --- |
 | `dbs` | Open the seven-action interactive menu. |
-| `dbs init` | Detect and register the current Laravel or Prisma project. |
+| `dbs init` | Detect and register the current supported project. |
 | `dbs pull [profile]` | Snapshot a remote profile and restore it locally. |
 | `dbs pull [profile] --yes` | Skip only the local restore confirmation. |
-| `dbs snapshot <profile>` | Create a read-only snapshot from a global profile. |
+| `dbs snapshot [profile]` | Snapshot the current project's default or selected profile. |
+| `dbs snapshot --project <project>` | Snapshot a project default from any directory. |
 | `dbs restore <snapshot>` | Restore a snapshot to the detected local database. |
 | `dbs restore <snapshot> --yes` | Skip only the local restore confirmation. |
-| `dbs restore <snapshot> --to <profile>` | Restore to an explicit remote profile with reinforced confirmation. |
+| `dbs restore <snapshot> --to <profile>` | Restore to a remote profile in the current project with reinforced confirmation. |
 | `dbs list` | List snapshots in the effective snapshot directory. |
-| `dbs connections` | List configured profiles; alias for `dbs connections list`. |
-| `dbs connections list` | List profiles without resolving 1Password references. |
-| `dbs connections add <name>` | Add a global profile through a private prompt. |
-| `dbs connections edit <name>` | Replace a global profile value through a private prompt. |
-| `dbs connections remove <name>` | Remove a global profile after confirmation. |
-| `dbs connections test <name>` | Resolve and validate one profile without connecting to its database. |
+| `dbs connections` | List profiles grouped by project; alias for `dbs connections list`. |
+| `dbs connections list [--project <project>]` | List project profiles without resolving 1Password references. |
+| `dbs connections add <name> [--project <project>]` | Add a project profile through a private prompt. |
+| `dbs connections edit <name> [--project <project>]` | Replace a project profile value through a private prompt. |
+| `dbs connections remove <name> [--project <project>]` | Remove a project profile after confirmation. |
+| `dbs connections test <name> [--project <project>]` | Resolve and validate one project profile without connecting to its database. |
 | `dbs config show` | Show effective configuration without connection URLs. |
 | `dbs config set snapshots-dir <dir>` | Set the global snapshot directory. |
 | `dbs config set project-snapshots-dir <dir>` | Set the current project's snapshot directory. |
-| `dbs config set default-source <profile>` | Set the current project's default remote source. |
+| `dbs config set default-source <profile> [--project <project>]` | Set a project's default remote source. |
 | `dbs doctor` | Check native clients, 1Password CLI, configuration, and profiles. |
 | `dbs completion <shell>` | Generate completion for Bash, Zsh, Fish, or PowerShell. |
 | `dbs --version` | Display the installed version. |

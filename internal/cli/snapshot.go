@@ -10,21 +10,36 @@ import (
 )
 
 func newSnapshotCommand(runtime *Runtime) *cobra.Command {
-	return &cobra.Command{
-		Use:   "snapshot <profile>",
-		Short: "Create a snapshot from a global connection profile",
-		Args:  cobra.ExactArgs(1),
-		RunE:  func(cmd *cobra.Command, args []string) error { return runtime.runSnapshot(cmd.Context(), args[0]) },
+	var projectIDValue string
+	command := &cobra.Command{
+		Use:   "snapshot [profile]",
+		Short: "Create a snapshot from a project connection profile",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			profile := ""
+			if len(args) == 1 {
+				profile = args[0]
+			}
+			return runtime.runSnapshot(cmd.Context(), profile, projectIDValue)
+		},
 	}
+	command.Flags().StringVar(&projectIDValue, "project", "", "project ID (inferred from the current directory when possible)")
+	return command
 }
 
-func (runtime *Runtime) runSnapshot(ctx context.Context, profile string) error {
-	if profile == "" {
-		return errors.New("source profile is required")
-	}
+func (runtime *Runtime) runSnapshot(ctx context.Context, profile, requestedProject string) error {
 	env, err := runtime.load(false)
 	if err != nil {
 		return err
+	}
+	if _, err := selectProject(&env, requestedProject); err != nil {
+		return err
+	}
+	if profile == "" {
+		profile = env.effective.DefaultSource
+	}
+	if profile == "" {
+		return errors.New("source profile is required; configure default_source or pass a profile")
 	}
 	source, err := runtime.resolveProfile(env.effective, profile)
 	if err != nil {

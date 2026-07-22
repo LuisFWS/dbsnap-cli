@@ -50,17 +50,18 @@ func (local *Local) UnmarshalYAML(node *yaml.Node) error {
 }
 
 type Project struct {
-	Directory     string `yaml:"directory"`
-	DefaultSource string `yaml:"default_source,omitempty"`
-	Local         Local  `yaml:"local,omitempty"`
+	Directory     string                       `yaml:"directory,omitempty"`
+	DefaultSource string                       `yaml:"default_source,omitempty"`
+	Connections   map[string]ConnectionProfile `yaml:"connections,omitempty"`
+	Local         Local                        `yaml:"local,omitempty"`
 }
 
 type Global struct {
 	Storage struct {
 		SnapshotsDir string `yaml:"snapshots_dir"`
 	} `yaml:"storage,omitempty"`
-	Connections map[string]ConnectionProfile `yaml:"connections,omitempty"`
-	Projects    map[string]Project           `yaml:"projects,omitempty"`
+	LegacyConnections map[string]ConnectionProfile `yaml:"connections,omitempty"`
+	Projects          map[string]Project           `yaml:"projects,omitempty"`
 }
 
 type ProjectFile struct {
@@ -75,5 +76,30 @@ type Effective struct {
 	ProjectID     string
 	SnapshotsDir  string
 	DefaultSource string
+	Connections   map[string]ConnectionProfile
 	Local         Local
+}
+
+func (global Global) ConnectionsForProject(projectID string) map[string]ConnectionProfile {
+	project, exists := global.Projects[projectID]
+	if !exists {
+		return nil
+	}
+	connections := project.Connections
+	if project.DefaultSource == "" {
+		return connections
+	}
+	if _, exists := connections[project.DefaultSource]; exists {
+		return connections
+	}
+	legacy, exists := global.LegacyConnections[project.DefaultSource]
+	if !exists {
+		return connections
+	}
+	result := make(map[string]ConnectionProfile, len(connections)+1)
+	for name, profile := range connections {
+		result[name] = profile
+	}
+	result[project.DefaultSource] = legacy
+	return result
 }
