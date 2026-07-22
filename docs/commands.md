@@ -9,9 +9,8 @@ complete connection URL, password, token, or resolved 1Password value.
 dbs
 ```
 
-When the current project is not initialized or has no default remote
-connection, the first action is `Configure current project`. Otherwise, the
-main menu contains:
+When the current project is not initialized, the first action is
+`Configure current project`. Otherwise, the main menu contains:
 
 1. Snapshots: List, Create, Restore, or Delete.
 2. Synchronize remote to local.
@@ -21,7 +20,7 @@ main menu contains:
 6. Run diagnostics.
 
 Inside a configured directory, DBS selects that project automatically and
-shows its directory, default remote connection, connection names, local
+shows its directory, default saved connection, saved connection names, local
 database, and snapshot count in the menu header. Snapshot, connection, and
 project-default actions use this active project without opening another project
 selector.
@@ -67,13 +66,23 @@ changed.
 ## `dbs snapshot`
 
 ```bash
+dbs snapshot --local
 dbs snapshot [profile]
 dbs snapshot --project <project>
 ```
 
-Creates a read-only snapshot from a project profile. When `profile` is omitted,
-DBS uses that project's `default_source`. Inside a configured directory, the
-project is inferred. Outside it, pass `--project`.
+`--local` creates a read-only snapshot from the database detected in the
+current Laravel or Prisma project. It reads the existing `.env` configuration
+and does not require duplicating the local database as a saved connection.
+
+Without `--local`, DBS creates a snapshot from a saved project connection. When
+`profile` is omitted, DBS uses that project's `default_source`. Inside a
+configured directory, the project is inferred. Outside it, pass `--project`.
+
+The interactive source selector places the detected local database first and
+then lists every saved connection belonging to the active project. Saved
+connections may represent production, staging, development, legacy, or any
+other related database.
 
 ## `dbs restore`
 

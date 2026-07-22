@@ -29,6 +29,7 @@ type Runtime struct {
 	LookPath      func(string) (string, error)
 	Choose        func(string, []ui.Choice) (string, error)
 	PromptValue   func(string) (string, error)
+	Clients       operations.ClientFactory
 	activeProject string
 	reader        *bufio.Reader
 }
@@ -42,7 +43,7 @@ type environment struct {
 func NewRuntime(in io.Reader, out, errOut io.Writer) *Runtime {
 	return &Runtime{
 		In: in, Out: out, ErrOut: errOut, Getwd: os.Getwd, LookPath: exec.LookPath,
-		Choose: ui.Choose, PromptValue: ui.Prompt,
+		Choose: ui.Choose, PromptValue: ui.Prompt, Clients: operations.DefaultClientFactory,
 	}
 }
 
@@ -142,9 +143,13 @@ func (runtime *Runtime) resolveLocal(env environment) (connection.Connection, er
 }
 
 func (runtime *Runtime) engine(env environment, profile string) operations.Engine {
+	clients := runtime.Clients
+	if clients == nil {
+		clients = operations.DefaultClientFactory
+	}
 	projectID := env.effective.ProjectID
 	return operations.Engine{
-		Clients: operations.DefaultClientFactory,
+		Clients: clients,
 		Store:   env.store,
 		Metadata: snapshot.Metadata{
 			Profile: profile, Project: projectID, ClientVersion: "unknown",
@@ -341,7 +346,7 @@ func (runtime *Runtime) interactiveSummary() string {
 		snapshotSummary = fmt.Sprintf("%d", count)
 	}
 	return fmt.Sprintf(
-		"Active project: %s\nDirectory: %s\nRemote default: %s\nConnections: %s\nLocal database: %s\nSnapshots: %s",
+		"Active project: %s\nDirectory: %s\nDefault saved connection: %s\nSaved connections: %s\nLocal database: %s\nSnapshots: %s",
 		projectLabel,
 		directory,
 		remoteSummary,
@@ -364,10 +369,7 @@ func (runtime *Runtime) interactiveNeedsConfiguration() bool {
 	if err != nil || env.context == nil {
 		return false
 	}
-	if interactiveEnvironmentNeedsInitialization(env) {
-		return true
-	}
-	return env.effective.DefaultSource == "" || len(env.effective.Connections) == 0
+	return interactiveEnvironmentNeedsInitialization(env)
 }
 
 func interactiveEnvironmentNeedsInitialization(env environment) bool {

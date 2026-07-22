@@ -177,7 +177,14 @@ dbs pull staging --yes
 
 ## Common workflows
 
-Create a read-only snapshot using the current project's default source:
+Create a read-only snapshot of the database currently detected from Laravel or
+Prisma before making a risky local change:
+
+```bash
+dbs snapshot --local
+```
+
+Create a snapshot using the current project's default saved connection:
 
 ```bash
 dbs snapshot
@@ -216,16 +223,22 @@ dbs delete /absolute/path/to/snapshot.dump
 
 Run `dbs` without arguments to open the interactive menu.
 
-When the detected project has not been initialized or has no default remote
-connection, `Configure current project` is the first action. The normal order
-is Snapshots, Synchronize, Connections, Switch project, Configure, and
-Diagnostics. Snapshots opens List, Create, Restore, and Delete.
+When the detected project has not been initialized, `Configure current project`
+is the first action. After initialization, the normal order is Snapshots,
+Synchronize, Connections, Switch project, Configure, and Diagnostics. A saved
+connection is not required to snapshot the detected local database. Snapshots
+opens List, Create, Restore, and Delete.
 
 When DBS starts inside a configured project, that project becomes active
-automatically. The menu header shows its directory, default remote connection,
-connection names, detected local database, and snapshot count. Snapshot and
-connection actions use the active project directly instead of asking for a
+automatically. The menu header shows its directory, default saved connection,
+saved connection names, detected local database, and snapshot count. Snapshot
+and connection actions use the active project directly instead of asking for a
 project on every operation.
+
+When creating a snapshot, the detected local database appears first, followed
+by every saved connection related to the project. Saved connections can
+represent production, staging, shared development, legacy, or any other
+database; they are not restricted to production.
 
 Use `Switch project` to work with another configured project during the same
 interactive session. The active project appears first, the project associated
@@ -254,6 +267,7 @@ changed before the main menu is shown again.
 | `dbs init` | Detect and register the current supported project. |
 | `dbs pull [profile]` | Snapshot a remote profile and restore it locally. |
 | `dbs pull [profile] --yes` | Skip only the local restore confirmation. |
+| `dbs snapshot --local` | Snapshot the database detected from the current Laravel or Prisma project. |
 | `dbs snapshot [profile]` | Snapshot the current project's default or selected profile. |
 | `dbs snapshot --project <project>` | Snapshot a project default from any directory. |
 | `dbs restore <snapshot>` | Restore a snapshot to the detected local database. |

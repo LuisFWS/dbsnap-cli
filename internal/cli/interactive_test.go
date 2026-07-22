@@ -154,13 +154,13 @@ func TestInteractiveSummaryShowsCurrentProjectData(t *testing.T) {
 
 	require.Contains(t, summary, "Active project: mx2 (current directory)")
 	require.Contains(t, summary, "Directory: "+root)
-	require.Contains(t, summary, "Remote default: production")
-	require.Contains(t, summary, "Connections: production")
+	require.Contains(t, summary, "Default saved connection: production")
+	require.Contains(t, summary, "Saved connections: production")
 	require.Contains(t, summary, "Local database: unavailable")
 	require.Contains(t, summary, "Snapshots: 0")
 }
 
-func TestInteractiveConfigurationIsPrioritizedUntilProjectIsInitialized(t *testing.T) {
+func TestInteractiveConfigurationIsPrioritizedOnlyUntilProjectIsInitialized(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	require.NoError(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}\n"), 0o600))
@@ -169,10 +169,6 @@ func TestInteractiveConfigurationIsPrioritizedUntilProjectIsInitialized(t *testi
 
 	require.True(t, runtime.interactiveNeedsConfiguration())
 	require.NoError(t, runtime.runInit())
-	require.True(t, runtime.interactiveNeedsConfiguration())
-	env, err := runtime.load(false)
-	require.NoError(t, err)
-	require.NoError(t, runtime.runConnectionAdd("production", env.effective.ProjectID))
 	require.False(t, runtime.interactiveNeedsConfiguration())
 }
 

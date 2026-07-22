@@ -98,7 +98,7 @@ Do not paste the resolved value into logs, issues, or `.dbsync.yml`.
 | --- | --- | --- |
 | `directory` | No | Project or monorepo directory associated with the ID. |
 | `default_source` | No | Profile used by `dbs pull` or `dbs snapshot` when no profile is supplied. |
-| `connections` | No | Private remote connection profiles belonging to this project. |
+| `connections` | No | Private named connection profiles belonging to this project, such as production, staging, development, or legacy databases. |
 | `local` | No | Local resolver configuration. `auto` shorthand or a mapping is accepted. |
 
 Both forms below are valid:

@@ -15,6 +15,7 @@ import (
 const (
 	interactiveBack       = "__dbs_back__"
 	interactiveNewProject = "__dbs_new_project__"
+	interactiveLocal      = "__dbs_local_snapshot__"
 )
 
 func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string) error {
@@ -316,10 +317,39 @@ func (runtime *Runtime) interactivePull(ctx context.Context) error {
 }
 
 func (runtime *Runtime) interactiveCreateSnapshot(ctx context.Context, projectIDValue string) error {
-	profile, back, err := runtime.chooseProfile(projectIDValue, "Select the remote source", false)
-	if err != nil || back {
+	env, err := runtime.environmentForProject(projectIDValue)
+	if err != nil {
 		return err
 	}
+	choices := make([]ui.Choice, 0, len(env.effective.Connections)+2)
+	if env.context != nil {
+		if local, err := runtime.resolveLocal(env); err == nil {
+			label := fmt.Sprintf("Current local database — %s %s/%s", local.Driver, local.MaskedHost(), local.Database)
+			choices = append(choices, ui.Choice{Label: label, Value: interactiveLocal})
+		}
+	}
+	for _, profile := range sortedProfileNames(env.effective.Connections) {
+		label := profile
+		if profile == env.effective.DefaultSource {
+			label += " (default connection)"
+		}
+		choices = append(choices, ui.Choice{Label: label, Value: "profile:" + profile})
+	}
+	if len(choices) == 0 {
+		return fmt.Errorf("project %q has no available snapshot sources; configure its local database or add a connection profile", projectIDValue)
+	}
+	choices = append(choices, ui.Choice{Label: "Back", Value: interactiveBack})
+	selected, err := runtime.choose("Select the snapshot source", choices)
+	if err != nil || selected == interactiveBack {
+		return err
+	}
+	if selected == interactiveLocal {
+		runtime.announceDirectCommand("dbs", "snapshot", "--local")
+		return runtime.interactiveChanged("Snapshot created from "+projectIDValue+" local database", func() error {
+			return runtime.runLocalSnapshot(ctx)
+		})
+	}
+	profile := strings.TrimPrefix(selected, "profile:")
 	runtime.announceDirectCommand("dbs", "snapshot", profile, "--project", projectIDValue)
 	return runtime.interactiveChanged("Snapshot created from "+projectIDValue+"/"+profile, func() error {
 		return runtime.runSnapshot(ctx, profile, projectIDValue)
