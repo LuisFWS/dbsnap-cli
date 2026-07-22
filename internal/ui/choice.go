@@ -75,7 +75,7 @@ func (menu choiceMenu) View() string {
 func (menu choiceMenu) choiceWidth() int {
 	width := 42
 	for _, choice := range menu.choices {
-		if candidate := lipgloss.Width(choice.Label) + 2; candidate > width {
+		if candidate := lipgloss.Width(choice.Label) + 4; candidate > width {
 			width = candidate
 		}
 	}

@@ -20,6 +20,13 @@ func TestChoiceMenuMatchesMainMenuLayout(t *testing.T) {
 	require.NotContains(t, view, "/ filter")
 }
 
+func TestChoiceMenuIncludesMarkerAndPaddingWhenSizingLongItems(t *testing.T) {
+	label := "Current local database — postgres lo…st/crm_basic"
+	view := newChoiceMenu("Select the snapshot source", []Choice{{Label: label, Value: "local"}}).View()
+
+	require.Contains(t, view, "● "+label)
+}
+
 func TestChoiceMenuTreatsLeftAsBack(t *testing.T) {
 	updated, command := newChoiceMenu("Snapshots", []Choice{{Label: "List", Value: "list"}}).
 		Update(tea.KeyMsg{Type: tea.KeyLeft})
