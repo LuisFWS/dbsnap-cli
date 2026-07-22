@@ -37,22 +37,27 @@ type Menu struct {
 	selected Action
 	done     bool
 	summary  string
+	context  string
 	items    []item
 }
 
-func NewMenu() Menu { return newMenu("", false) }
+func NewMenu() Menu { return newMenu("", "", false) }
 
-func NewMenuWithSummary(summary string) Menu { return newMenu(summary, false) }
+func NewMenuWithSummary(summary string) Menu { return newMenu(summary, "", false) }
 
-func NewMenuWithConfiguration(summary string) Menu { return newMenu(summary, true) }
+func NewMenuWithConfiguration(summary string) Menu { return newMenu(summary, "", true) }
 
-func newMenu(summary string, configureFirst bool) Menu {
+func NewMenuWithContext(context string, configureFirst bool) Menu {
+	return newMenu("", context, configureFirst)
+}
+
+func newMenu(summary, context string, configureFirst bool) Menu {
 	items := make([]item, 0, len(standardMenuItems)+1)
 	if configureFirst {
 		items = append(items, item{"Configure current project", ActionConfig})
 	}
 	items = append(items, standardMenuItems...)
-	return Menu{summary: summary, items: items}
+	return Menu{summary: summary, context: context, items: items}
 }
 
 func (Menu) Init() tea.Cmd { return nil }
@@ -92,12 +97,17 @@ func (menu Menu) View() string {
 	if menu.summary != "" {
 		builder.WriteString(RenderSummary(menu.summary))
 		builder.WriteString("\n\n")
+	} else if menu.context != "" {
+		builder.WriteString(RenderProjectContext(menu.context))
+		builder.WriteString("\n\n")
 	}
+	var menuContent strings.Builder
 	for index, item := range menu.items {
 		warning := item.Label == "Configure current project"
-		fmt.Fprintln(&builder, RenderMenuItem(item.Label, index == menu.cursor, warning))
+		fmt.Fprintln(&menuContent, RenderMenuItem(item.Label, index == menu.cursor, warning))
 	}
-	builder.WriteString("\n")
+	builder.WriteString(RenderMenuBlock(strings.TrimSuffix(menuContent.String(), "\n")))
+	builder.WriteString("\n\n")
 	builder.WriteString(RenderFooter())
 	builder.WriteString("\n")
 	return builder.String()
@@ -112,6 +122,20 @@ func Run(summary string, configureFirst ...bool) (Action, error) {
 	} else if summary != "" {
 		menu = NewMenuWithSummary(summary)
 	}
+	result, err := tea.NewProgram(menu).Run()
+	if err != nil {
+		return "", err
+	}
+	menu, ok := result.(Menu)
+	if !ok {
+		return "", nil
+	}
+	action, _ := menu.Selected()
+	return action, nil
+}
+
+func RunCompact(project string, configureFirst bool) (Action, error) {
+	menu := NewMenuWithContext(project, configureFirst)
 	result, err := tea.NewProgram(menu).Run()
 	if err != nil {
 		return "", err

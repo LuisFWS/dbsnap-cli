@@ -364,6 +364,20 @@ func interactiveLocalSummary(runtime *Runtime, env environment) string {
 	return fmt.Sprintf("%s %s/%s", local.Driver, local.MaskedHost(), local.Database)
 }
 
+func (runtime *Runtime) interactiveProjectName() string {
+	if activeProject := runtime.interactiveProjectID(); activeProject != "" {
+		return activeProject
+	}
+	env, err := runtime.load(false)
+	if err != nil || env.context == nil {
+		return "none"
+	}
+	if env.effective.ProjectID != "" {
+		return env.effective.ProjectID
+	}
+	return filepath.Base(env.context.Root)
+}
+
 func (runtime *Runtime) interactiveNeedsConfiguration() bool {
 	env, err := runtime.load(false)
 	if err != nil || env.context == nil {

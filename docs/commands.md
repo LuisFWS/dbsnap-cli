@@ -25,6 +25,11 @@ database, and snapshot count in the menu header. Snapshot, connection, and
 project-default actions use this active project without opening another project
 selector.
 
+The complete summary appears only when the interactive session opens. On later
+returns to the main menu, only the active project name is shown. The main action
+list uses its own bordered block to distinguish navigation from previous
+results.
+
 `Switch project` changes the active project for the interactive session. The
 selector places the active project first, the current directory project next,
 and then lists the other configured projects. A project without a directory can

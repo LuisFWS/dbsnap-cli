@@ -27,6 +27,10 @@ var (
 	successStyle       = lipgloss.NewStyle().Bold(true).Foreground(successColor)
 	errorStyle         = lipgloss.NewStyle().Bold(true).Foreground(errorColor)
 	infoStyle          = lipgloss.NewStyle().Bold(true).Foreground(primaryColor)
+	contextLabelStyle  = lipgloss.NewStyle().Foreground(mutedColor)
+	menuLabelStyle     = lipgloss.NewStyle().Bold(true).Foreground(primaryColor)
+	menuBlockStyle     = lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).
+				BorderForeground(primaryColor).Padding(0, 1).Width(42)
 )
 
 func RenderTitle() string {
@@ -43,6 +47,14 @@ func RenderSummary(summary string) string {
 		lines[index] = mutedStyle.Render(strings.TrimSpace(key)+":") + " " + strings.TrimSpace(value)
 	}
 	return summaryStyle.Render(strings.Join(lines, "\n"))
+}
+
+func RenderProjectContext(project string) string {
+	return contextLabelStyle.Render("Project: ") + selectedStyle.Render(project)
+}
+
+func RenderMenuBlock(content string) string {
+	return menuLabelStyle.Render("ACTIONS") + "\n" + menuBlockStyle.Render(content)
 }
 
 func RenderMenuItem(label string, selected, warning bool) string {

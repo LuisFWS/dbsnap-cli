@@ -235,6 +235,11 @@ saved connection names, detected local database, and snapshot count. Snapshot
 and connection actions use the active project directly instead of asking for a
 project on every operation.
 
+The complete project summary is shown only on the first menu opening. After an
+action or submenu returns, DBS shows only the active project name. Main actions
+remain inside a bordered block so they are visually separated from command
+results and status messages.
+
 When creating a snapshot, the detected local database appears first, followed
 by every saved connection related to the project. Saved connections can
 represent production, staging, shared development, legacy, or any other

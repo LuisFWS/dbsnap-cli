@@ -25,8 +25,16 @@ func newRootCommand(version string, runtime *Runtime) *cobra.Command {
 			if !ok || !term.IsTerminal(int(input.Fd())) {
 				return nil
 			}
+			firstMenu := true
 			for {
-				action, err := ui.Run(runtime.interactiveSummary(), runtime.interactiveNeedsConfiguration())
+				var action ui.Action
+				var err error
+				if firstMenu {
+					action, err = ui.Run(runtime.interactiveSummary(), runtime.interactiveNeedsConfiguration())
+					firstMenu = false
+				} else {
+					action, err = ui.RunCompact(runtime.interactiveProjectName(), runtime.interactiveNeedsConfiguration())
+				}
 				if err != nil {
 					return err
 				}

@@ -23,3 +23,13 @@ func TestInteractiveMenuPrioritizesCurrentProjectConfiguration(t *testing.T) {
 
 	require.Less(t, strings.Index(view, "Configure current project"), strings.Index(view, "Snapshots"))
 }
+
+func TestCompactMenuShowsOnlyProjectContextAndHighlightedActions(t *testing.T) {
+	view := NewMenuWithContext("mx2", false).View()
+
+	require.Contains(t, view, "Project:")
+	require.Contains(t, view, "mx2")
+	require.Contains(t, view, "ACTIONS")
+	require.Contains(t, view, "╭")
+	require.NotContains(t, view, "Directory:")
+}

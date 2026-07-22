@@ -167,6 +167,7 @@ func TestInteractiveSummaryShowsCurrentProjectData(t *testing.T) {
 	require.Contains(t, summary, "Saved connections: production")
 	require.Contains(t, summary, "Local database: unavailable")
 	require.Contains(t, summary, "Snapshots: 0")
+	require.Equal(t, "mx2", runtime.interactiveProjectName())
 }
 
 func TestInteractiveConfigurationIsPrioritizedOnlyUntilProjectIsInitialized(t *testing.T) {
