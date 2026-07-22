@@ -31,7 +31,10 @@ type ProjectFile struct {
 }
 
 type Effective struct {
-	Global       Global
-	Project      ProjectFile
-	SnapshotsDir string
+	Global        Global
+	Project       ProjectFile
+	ProjectID     string
+	SnapshotsDir  string
+	DefaultSource string
+	Local         Local
 }

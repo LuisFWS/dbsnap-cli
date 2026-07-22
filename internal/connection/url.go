@@ -12,7 +12,7 @@ func Parse(raw string) (Connection, error) {
 	if err != nil {
 		return Connection{}, errors.New("connection URL is invalid")
 	}
-	driver, ok := normalizeDriver(parsed.Scheme)
+	driver, ok := ParseDriver(parsed.Scheme)
 	if !ok || parsed.Hostname() == "" || strings.Trim(parsed.Path, "/") == "" {
 		return Connection{}, errors.New("connection URL must include a supported driver, host, and database")
 	}
@@ -41,15 +41,22 @@ func (connection Connection) Redacted() string {
 	return fmt.Sprintf("%s://%s%s/%s", connection.Driver, user, host, connection.Database)
 }
 
-func normalizeDriver(value string) (string, bool) {
+func ParseDriver(value string) (Driver, bool) {
 	switch strings.ToLower(value) {
 	case "postgres", "postgresql":
-		return "postgres", true
+		return DriverPostgres, true
 	case "mysql":
-		return "mysql", true
+		return DriverMySQL, true
 	case "mariadb":
-		return "mariadb", true
+		return DriverMariaDB, true
 	default:
 		return "", false
 	}
+}
+
+func ParseLaravelDriver(value string) (Driver, bool) {
+	if strings.EqualFold(value, "pgsql") {
+		return DriverPostgres, true
+	}
+	return ParseDriver(value)
 }

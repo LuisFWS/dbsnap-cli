@@ -12,4 +12,5 @@ func TestRedactedURLOmitsPassword(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, connection.Redacted(), "secret")
 	require.Contains(t, connection.Redacted(), "host")
+	require.Equal(t, DriverPostgres, connection.Driver)
 }

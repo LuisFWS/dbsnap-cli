@@ -1,10 +1,12 @@
 package project
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/luisf/dbs/internal/config"
+	connectionpkg "github.com/luisf/dbs/internal/connection"
 	"github.com/stretchr/testify/require"
 )
 
@@ -24,7 +26,7 @@ func TestResolveLaravelDefaultDB(t *testing.T) {
 	connection, err := ResolveLocal(context, config.Local{})
 
 	require.NoError(t, err)
-	require.Equal(t, "postgres", connection.Driver)
+	require.Equal(t, connectionpkg.DriverPostgres, connection.Driver)
 	require.Equal(t, "laravel", connection.Database)
 }
 
@@ -35,7 +37,7 @@ func TestResolvePrismaDatabaseURL(t *testing.T) {
 	connection, err := ResolveLocal(context, config.Local{})
 
 	require.NoError(t, err)
-	require.Equal(t, "postgres", connection.Driver)
+	require.Equal(t, connectionpkg.DriverPostgres, connection.Driver)
 	require.Equal(t, "prisma", connection.Database)
 }
 
@@ -46,4 +48,45 @@ func TestMissingLocalConnectionFailsBeforeOperation(t *testing.T) {
 
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "local database")
+}
+
+func TestDiscoverKeepsNestedFrameworkAndParentProjectFile(t *testing.T) {
+	root := t.TempDir()
+	app := filepath.Join(root, "apps", "api")
+	require.NoError(t, os.MkdirAll(filepath.Join(app, "prisma"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".dbsync.yml"), []byte("project: monorepo\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(app, ".env"), []byte("DATABASE_URL=postgresql://user:password@localhost/app\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(app, "prisma", "schema.prisma"), []byte("datasource db {}\n"), 0o600))
+
+	context, err := Discover(app)
+
+	require.NoError(t, err)
+	require.Equal(t, app, context.Root)
+	require.Equal(t, filepath.Join(root, ".dbsync.yml"), context.ProjectFile)
+}
+
+func TestDotEnvSupportsInlineComments(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "artisan"), []byte("#!/usr/bin/env php\n"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".env"), []byte("DB_CONNECTION=pgsql\nDB_HOST=localhost # local\nDB_DATABASE=app\n"), 0o600))
+
+	context, err := Discover(root)
+	require.NoError(t, err)
+	resolved, err := ResolveLocal(context, config.Local{})
+
+	require.NoError(t, err)
+	require.Equal(t, "localhost", resolved.Host)
+}
+
+func TestDiscoverPackageRootFromDatabaseURL(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".env"), []byte("DATABASE_URL=postgresql://user:password@localhost/app\n"), 0o600))
+
+	context, err := Discover(root)
+	require.NoError(t, err)
+	resolved, err := ResolveLocal(context, config.Local{})
+
+	require.NoError(t, err)
+	require.Equal(t, connectionpkg.DriverPostgres, resolved.Driver)
 }

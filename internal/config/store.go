@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,13 @@ import (
 )
 
 func Load(globalPath, projectPath string) (Effective, error) {
+	if globalPath == "" {
+		var err error
+		globalPath, err = GlobalPath()
+		if err != nil {
+			return Effective{}, err
+		}
+	}
 	var global Global
 	if err := readYAML(globalPath, &global); err != nil {
 		return Effective{}, fmt.Errorf("read global configuration: %w", err)
@@ -26,17 +34,58 @@ func Load(globalPath, projectPath string) (Effective, error) {
 			if err := rejectProjectSecrets(data); err != nil {
 				return Effective{}, err
 			}
-			if err := yaml.Unmarshal(data, &project); err != nil {
-				return Effective{}, fmt.Errorf("parse project configuration: %w", err)
+			decoder := yaml.NewDecoder(bytes.NewReader(data))
+			decoder.KnownFields(true)
+			if err := decoder.Decode(&project); err != nil {
+				return Effective{}, errors.New("project configuration YAML is invalid or contains unsupported fields")
 			}
 		}
 	}
 
-	effective := Effective{Global: global, Project: project, SnapshotsDir: global.Storage.SnapshotsDir}
+	effective := Effective{
+		Global: global, Project: project, ProjectID: project.Project,
+		SnapshotsDir: global.Storage.SnapshotsDir,
+	}
+	if globalProject, ok := global.Projects[project.Project]; ok {
+		effective.DefaultSource = globalProject.DefaultSource
+		effective.Local = globalProject.Local
+	}
+	if project.Local != nil {
+		effective.Local = mergeLocal(effective.Local, *project.Local)
+	}
 	if project.SnapshotsDir != "" {
 		effective.SnapshotsDir = project.SnapshotsDir
 	}
 	return effective, nil
+}
+
+func GlobalPath() (string, error) {
+	base := os.Getenv("XDG_CONFIG_HOME")
+	if base != "" {
+		return filepath.Join(base, "dbs", "config.yml"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err == nil {
+		return filepath.Join(home, ".config", "dbs", "config.yml"), nil
+	}
+	base, err = os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve user configuration directory: %w", err)
+	}
+	return filepath.Join(base, "dbs", "config.yml"), nil
+}
+
+func mergeLocal(base, override Local) Local {
+	if override.Resolver != "" {
+		base.Resolver = override.Resolver
+	}
+	if override.URLVar != "" {
+		base.URLVar = override.URLVar
+	}
+	if override.DriverVar != "" {
+		base.DriverVar = override.DriverVar
+	}
+	return base
 }
 
 func WriteGlobal(path string, global Global) error {
@@ -84,7 +133,12 @@ func readYAML(path string, destination any) error {
 	if err != nil {
 		return err
 	}
-	return yaml.Unmarshal(data, destination)
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(destination); err != nil {
+		return errors.New("configuration YAML is invalid or contains unsupported fields")
+	}
+	return nil
 }
 
 func rejectProjectSecrets(data []byte) error {
@@ -100,7 +154,10 @@ func rejectProjectSecrets(data []byte) error {
 
 func hasProjectSecret(node *yaml.Node, key string) bool {
 	if node.Kind == yaml.ScalarNode {
-		return key == "url" || strings.HasPrefix(node.Value, "op://")
+		value := strings.ToLower(strings.TrimSpace(node.Value))
+		return strings.EqualFold(key, "url") || strings.HasPrefix(value, "op://") ||
+			strings.HasPrefix(value, "postgres://") || strings.HasPrefix(value, "postgresql://") ||
+			strings.HasPrefix(value, "mysql://") || strings.HasPrefix(value, "mariadb://")
 	}
 	if node.Kind == yaml.MappingNode {
 		for index := 0; index+1 < len(node.Content); index += 2 {

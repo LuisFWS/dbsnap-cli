@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
+
+	"github.com/joho/godotenv"
 )
 
 type Framework string
@@ -25,13 +26,27 @@ type Context struct {
 
 func Discover(start string) (Context, error) {
 	directory := filepath.Clean(start)
+	var frameworkRoot string
+	var framework Framework
+	var fallbackRoot string
+	var projectFile string
 	for {
-		context, found, err := inspectDirectory(directory)
-		if err != nil {
-			return Context{}, err
+		laravel := fileExists(filepath.Join(directory, "artisan"))
+		prisma := fileExists(filepath.Join(directory, "prisma", "schema.prisma")) || hasPrismaConfig(directory)
+		if frameworkRoot == "" && (laravel || prisma) {
+			frameworkRoot = directory
+			if laravel {
+				framework = FrameworkLaravel
+			} else {
+				framework = FrameworkPrisma
+			}
 		}
-		if found {
-			return context, nil
+		if fallbackRoot == "" && hasProjectMarker(directory) {
+			fallbackRoot = directory
+		}
+		candidateProjectFile := filepath.Join(directory, ".dbsync.yml")
+		if projectFile == "" && fileExists(candidateProjectFile) {
+			projectFile = candidateProjectFile
 		}
 		parent := filepath.Dir(directory)
 		if parent == directory {
@@ -39,28 +54,27 @@ func Discover(start string) (Context, error) {
 		}
 		directory = parent
 	}
-	return Context{}, errors.New("project not identified; run dbs init from a Laravel or Prisma project")
-}
-
-func inspectDirectory(directory string) (Context, bool, error) {
-	projectFile := filepath.Join(directory, ".dbsync.yml")
-	laravel := fileExists(filepath.Join(directory, "artisan"))
-	prisma := fileExists(filepath.Join(directory, "prisma", "schema.prisma")) || hasPrismaConfig(directory)
-	if !fileExists(projectFile) && !laravel && !prisma {
-		return Context{}, false, nil
+	root := frameworkRoot
+	if root == "" {
+		root = fallbackRoot
 	}
-	framework := FrameworkUnknown
-	switch {
-	case laravel:
-		framework = FrameworkLaravel
-	case prisma:
-		framework = FrameworkPrisma
+	if root == "" && projectFile != "" {
+		root = filepath.Dir(projectFile)
 	}
-	env, err := readEnv(filepath.Join(directory, ".env"))
+	if root == "" {
+		return Context{}, errors.New("project not identified; run dbs init from a Laravel or Prisma project")
+	}
+	env, err := readEnv(filepath.Join(root, ".env"))
 	if err != nil {
-		return Context{}, false, fmt.Errorf("read project environment: %w", err)
+		return Context{}, fmt.Errorf("read project environment: %w", err)
 	}
-	return Context{Root: directory, Framework: framework, Env: env, ProjectFile: projectFile}, true, nil
+	if framework == "" {
+		framework = inferFramework(env)
+	}
+	if projectFile == "" {
+		projectFile = filepath.Join(root, ".dbsync.yml")
+	}
+	return Context{Root: root, Framework: framework, Env: env, ProjectFile: projectFile}, nil
 }
 
 func fileExists(path string) bool {
@@ -77,27 +91,32 @@ func hasPrismaConfig(directory string) bool {
 	return false
 }
 
+func hasProjectMarker(directory string) bool {
+	for _, name := range []string{".dbsync.yml", ".env", "artisan", "composer.json", "package.json"} {
+		if fileExists(filepath.Join(directory, name)) {
+			return true
+		}
+	}
+	return fileExists(filepath.Join(directory, "prisma", "schema.prisma")) || hasPrismaConfig(directory)
+}
+
+func inferFramework(env map[string]string) Framework {
+	if env["DB_CONNECTION"] != "" {
+		return FrameworkLaravel
+	}
+	if env["DATABASE_URL"] != "" {
+		return FrameworkPrisma
+	}
+	return FrameworkUnknown
+}
+
 func readEnv(path string) (map[string]string, error) {
-	values := make(map[string]string)
-	data, err := os.ReadFile(path)
+	values, err := godotenv.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return values, nil
+		return map[string]string{}, nil
 	}
 	if err != nil {
 		return nil, err
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		line = strings.TrimPrefix(line, "export ")
-		key, value, found := strings.Cut(line, "=")
-		if !found || strings.TrimSpace(key) == "" {
-			continue
-		}
-		value = strings.TrimSpace(value)
-		values[strings.TrimSpace(key)] = strings.Trim(value, "\"'")
 	}
 	return values, nil
 }

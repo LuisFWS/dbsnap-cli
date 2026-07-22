@@ -9,6 +9,9 @@ import (
 )
 
 func ResolveLocal(context Context, override config.Local) (connection.Connection, error) {
+	if override.Resolver != "" && override.Resolver != "auto" {
+		return connection.Connection{}, fmt.Errorf("local resolver %q is not supported", override.Resolver)
+	}
 	if override.URLVar != "" {
 		if value := context.Env[override.URLVar]; value != "" {
 			return connection.Parse(value)
@@ -22,19 +25,24 @@ func ResolveLocal(context Context, override config.Local) (connection.Connection
 		if value := context.Env["DATABASE_URL"]; value != "" {
 			return connection.Parse(value)
 		}
+	case FrameworkUnknown:
+		if value := context.Env["DATABASE_URL"]; value != "" {
+			return connection.Parse(value)
+		}
+		if context.Env["DB_CONNECTION"] != "" {
+			return resolveLaravel(context.Env, override)
+		}
 	}
 	return connection.Connection{}, errors.New("local database connection could not be resolved; declare it in .dbsync.yml or configure the project .env")
 }
 
 func resolveLaravel(env map[string]string, override config.Local) (connection.Connection, error) {
-	driver := env["DB_CONNECTION"]
+	driverValue := env["DB_CONNECTION"]
 	if override.DriverVar != "" && env[override.DriverVar] != "" {
-		driver = env[override.DriverVar]
+		driverValue = env[override.DriverVar]
 	}
-	if driver == "pgsql" {
-		driver = "postgres"
-	}
-	if driver != "postgres" && driver != "mysql" && driver != "mariadb" {
+	driver, ok := connection.ParseLaravelDriver(driverValue)
+	if !ok {
 		return connection.Connection{}, errors.New("Laravel DB_CONNECTION is not supported")
 	}
 	if env["DB_HOST"] == "" || env["DB_DATABASE"] == "" {

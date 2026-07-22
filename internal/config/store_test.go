@@ -22,6 +22,7 @@ func TestProjectOverridesGlobalSnapshotsDir(t *testing.T) {
 }
 
 func TestProjectRejectsRemoteURL(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	projectPath := filepath.Join(t.TempDir(), ".dbsync.yml")
 	require.NoError(t, os.WriteFile(projectPath, []byte("url: postgres://user:secret@host/app\n"), 0o600))
 
@@ -37,4 +38,72 @@ func TestGlobalConfigModeIs0600(t *testing.T) {
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+}
+
+func TestProjectRejectsUnknownCredentialFieldsAndDSNValues(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	tests := []string{
+		"password: secret\n",
+		"remote_url: postgres://user:secret@host/app\n",
+		"snapshots_dir: mysql://user:secret@host/app\n",
+	}
+	for _, contents := range tests {
+		projectPath := filepath.Join(t.TempDir(), ".dbsync.yml")
+		require.NoError(t, os.WriteFile(projectPath, []byte(contents), 0o600))
+
+		_, err := Load("", projectPath)
+
+		require.Error(t, err)
+		require.NotContains(t, err.Error(), "secret")
+	}
+}
+
+func TestLoadMergesGlobalProjectAndProjectOverrides(t *testing.T) {
+	dir := t.TempDir()
+	globalPath := filepath.Join(dir, "config.yml")
+	projectPath := filepath.Join(dir, ".dbsync.yml")
+	require.NoError(t, os.WriteFile(globalPath, []byte(`
+storage:
+  snapshots_dir: /tmp/all
+projects:
+  app:
+    directory: /workspace/app
+    default_source: production
+    local:
+      resolver: auto
+      url_var: GLOBAL_DATABASE_URL
+`), 0o600))
+	require.NoError(t, os.WriteFile(projectPath, []byte(`
+project: app
+local:
+  url_var: PROJECT_DATABASE_URL
+`), 0o600))
+
+	effective, err := Load(globalPath, projectPath)
+
+	require.NoError(t, err)
+	require.Equal(t, "production", effective.DefaultSource)
+	require.Equal(t, "auto", effective.Local.Resolver)
+	require.Equal(t, "PROJECT_DATABASE_URL", effective.Local.URLVar)
+}
+
+func TestGlobalPathRespectsXDGConfigHome(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+
+	path, err := GlobalPath()
+
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(dir, "dbs", "config.yml"), path)
+}
+
+func TestGlobalPathDefaultsToDotConfig(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("HOME", home)
+
+	path, err := GlobalPath()
+
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(home, ".config", "dbs", "config.yml"), path)
 }
