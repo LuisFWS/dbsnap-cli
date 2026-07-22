@@ -90,6 +90,28 @@ func TestInteractiveNextStepCanExitDBS(t *testing.T) {
 	require.ErrorIs(t, runtime.interactiveNextStep(), errInteractiveExit)
 }
 
+func TestChooseTreatsControlCAsGlobalExit(t *testing.T) {
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Choose = func(string, []ui.Choice) (string, error) {
+		return "", ui.ErrExit
+	}
+
+	_, err := runtime.choose("Snapshots", []ui.Choice{{Label: "List snapshots", Value: "list"}})
+
+	require.ErrorIs(t, err, errInteractiveExit)
+}
+
+func TestPromptTreatsControlCAsGlobalExit(t *testing.T) {
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.PromptValue = func(string) (string, error) {
+		return "", ui.ErrExit
+	}
+
+	_, err := runtime.promptUI("Connection name")
+
+	require.ErrorIs(t, err, errInteractiveExit)
+}
+
 func TestSnapshotMenuSeparatesAvailableRestoreDestinations(t *testing.T) {
 	root, _ := configuredLaravelProject(t)
 	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})

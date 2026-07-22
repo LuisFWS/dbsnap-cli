@@ -594,14 +594,24 @@ func (runtime *Runtime) choose(title string, choices []ui.Choice) (string, error
 	if errors.Is(err, ui.ErrBack) {
 		return interactiveBack, nil
 	}
+	if errors.Is(err, ui.ErrExit) {
+		return "", errInteractiveExit
+	}
 	return selected, err
 }
 
 func (runtime *Runtime) promptUI(title string) (string, error) {
+	var value string
+	var err error
 	if runtime.PromptValue == nil {
-		return ui.Prompt(title)
+		value, err = ui.Prompt(title)
+	} else {
+		value, err = runtime.PromptValue(title)
 	}
-	return runtime.PromptValue(title)
+	if errors.Is(err, ui.ErrExit) {
+		return "", errInteractiveExit
+	}
+	return value, err
 }
 
 func (runtime *Runtime) announceDirectCommand(arguments ...string) {

@@ -68,7 +68,7 @@ func RenderMenuItem(label string, selected, warning bool) string {
 }
 
 func RenderFooter() string {
-	return mutedStyle.Render("↑/↓ navigate  •  enter select  •  q quit")
+	return mutedStyle.Render("↑/↓ navigate  •  enter select  •  q/ctrl+c quit")
 }
 
 func RenderSectionTitle(title string) string {

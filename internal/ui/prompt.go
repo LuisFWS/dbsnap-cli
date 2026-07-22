@@ -9,7 +9,10 @@ import (
 	"github.com/charmbracelet/huh"
 )
 
-var ErrBack = errors.New("back requested")
+var (
+	ErrBack = errors.New("back requested")
+	ErrExit = errors.New("exit requested")
+)
 
 type Choice struct {
 	Label string
@@ -18,9 +21,9 @@ type Choice struct {
 
 func Prompt(title string) (string, error) {
 	var value string
-	input := huh.NewInput().Title(title).Value(&value)
+	input := huh.NewInput().Title(title).Description("ctrl+c exit").Value(&value)
 	err := huh.NewForm(huh.NewGroup(input)).WithTheme(huh.ThemeCatppuccin()).Run()
-	return strings.TrimSpace(value), err
+	return strings.TrimSpace(value), normalizeFormError(err)
 }
 
 func Choose(title string, choices []Choice) (string, error) {
@@ -33,11 +36,11 @@ func Choose(title string, choices []Choice) (string, error) {
 	}
 	var value string
 	selectField := huh.NewSelect[string]().Title(title).
-		Description("←/esc back  •  ↑/↓ navigate  •  enter select").
+		Description("←/esc back  •  ctrl+c exit  •  ↑/↓ navigate  •  enter select").
 		Options(options...).Value(&value)
 	form := huh.NewForm(huh.NewGroup(selectField)).WithTheme(huh.ThemeCatppuccin())
 	if os.Getenv("TERM") == "dumb" {
-		return value, form.Run()
+		return value, normalizeFormError(form.Run())
 	}
 	form.SubmitCmd = tea.Quit
 	form.CancelCmd = tea.Quit
@@ -54,9 +57,16 @@ func Choose(title string, choices []Choice) (string, error) {
 		return "", ErrBack
 	}
 	if completed.form.State == huh.StateAborted {
-		return "", huh.ErrUserAborted
+		return "", ErrExit
 	}
 	return value, nil
+}
+
+func normalizeFormError(err error) error {
+	if errors.Is(err, huh.ErrUserAborted) {
+		return ErrExit
+	}
+	return err
 }
 
 type backableSelect struct {

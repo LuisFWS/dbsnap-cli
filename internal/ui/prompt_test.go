@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -24,4 +25,11 @@ func TestBackableSelectTreatsEscapeAsBack(t *testing.T) {
 
 	require.True(t, updated.(*backableSelect).back)
 	require.NotNil(t, command)
+}
+
+func TestNormalizeFormErrorTreatsUserAbortAsExit(t *testing.T) {
+	err := normalizeFormError(huh.ErrUserAborted)
+
+	require.ErrorIs(t, err, ErrExit)
+	require.False(t, errors.Is(err, ErrBack))
 }
