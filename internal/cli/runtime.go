@@ -22,14 +22,15 @@ import (
 )
 
 type Runtime struct {
-	In          io.Reader
-	Out         io.Writer
-	ErrOut      io.Writer
-	Getwd       func() (string, error)
-	LookPath    func(string) (string, error)
-	Choose      func(string, []ui.Choice) (string, error)
-	PromptValue func(string) (string, error)
-	reader      *bufio.Reader
+	In            io.Reader
+	Out           io.Writer
+	ErrOut        io.Writer
+	Getwd         func() (string, error)
+	LookPath      func(string) (string, error)
+	Choose        func(string, []ui.Choice) (string, error)
+	PromptValue   func(string) (string, error)
+	activeProject string
+	reader        *bufio.Reader
 }
 
 type environment struct {
@@ -281,26 +282,81 @@ func expandUserPath(value string) (string, error) {
 }
 
 func (runtime *Runtime) interactiveSummary() string {
-	env, err := runtime.load(false)
+	current, err := runtime.load(false)
 	if err != nil {
 		return "Configuration unavailable: " + err.Error()
 	}
-	if env.context == nil {
-		return "No project detected; pass --project to select a configured project."
+	activeProject := runtime.interactiveProjectID()
+	if activeProject == "" {
+		if current.context == nil {
+			return "Active project: none\nDirectory: no project detected\nConfiguration: choose Switch project or initialize a project"
+		}
+		projectName := current.effective.ProjectID
+		if projectName == "" {
+			projectName = filepath.Base(current.context.Root)
+		}
+		return fmt.Sprintf(
+			"Detected project: %s\nDirectory: %s\nConfiguration: required\nLocal database: %s",
+			projectName,
+			current.context.Root,
+			interactiveLocalSummary(runtime, current),
+		)
 	}
-	projectName := env.effective.ProjectID
-	if projectName == "" {
-		projectName = filepath.Base(env.context.Root)
+	active, err := runtime.environmentForProject(activeProject)
+	if err != nil {
+		return fmt.Sprintf("Active project: %s\nConfiguration unavailable: %s", activeProject, err)
 	}
+	projectEntry := active.effective.Global.Projects[activeProject]
+	directory := projectEntry.Directory
+	if directory == "" {
+		directory = "not associated with a directory"
+	}
+	projectLabel := activeProject
+	isCurrent := current.context != nil && current.effective.ProjectID == activeProject
+	if isCurrent {
+		projectLabel += " (current directory)"
+	}
+
 	remoteSummary := "not configured"
-	if env.effective.DefaultSource != "" {
-		remoteSummary = env.effective.DefaultSource
+	if active.effective.DefaultSource != "" {
+		remoteSummary = active.effective.DefaultSource
 	}
+	connections := sortedProfileNames(active.effective.Connections)
+	connectionSummary := "none"
+	if len(connections) > 0 {
+		connectionSummary = strings.Join(connections, ", ")
+	}
+	localSummary := "not inspected outside its project directory"
+	if isCurrent {
+		localSummary = interactiveLocalSummary(runtime, current)
+	}
+	snapshotSummary := "unavailable"
+	if records, err := active.store.List(); err == nil {
+		count := 0
+		for _, record := range records {
+			if record.Metadata.Project == activeProject {
+				count++
+			}
+		}
+		snapshotSummary = fmt.Sprintf("%d", count)
+	}
+	return fmt.Sprintf(
+		"Active project: %s\nDirectory: %s\nRemote default: %s\nConnections: %s\nLocal database: %s\nSnapshots: %s",
+		projectLabel,
+		directory,
+		remoteSummary,
+		connectionSummary,
+		localSummary,
+		snapshotSummary,
+	)
+}
+
+func interactiveLocalSummary(runtime *Runtime, env environment) string {
 	local, err := runtime.resolveLocal(env)
 	if err != nil {
-		return fmt.Sprintf("Project: %s\nRemote default: %s\nLocal database: unavailable", projectName, remoteSummary)
+		return "unavailable"
 	}
-	return fmt.Sprintf("Project: %s\nRemote default: %s\nLocal database: %s %s/%s", projectName, remoteSummary, local.Driver, local.MaskedHost(), local.Database)
+	return fmt.Sprintf("%s %s/%s", local.Driver, local.MaskedHost(), local.Database)
 }
 
 func (runtime *Runtime) interactiveNeedsConfiguration() bool {

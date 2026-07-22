@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/LuisFWS/dbs/internal/config"
 	"github.com/LuisFWS/dbs/internal/ui"
 )
 
@@ -24,6 +25,8 @@ func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string)
 		return runtime.interactivePull(ctx)
 	case "connections":
 		return runtime.interactiveConnections()
+	case "project":
+		return runtime.interactiveSwitchProject()
 	case "config":
 		return runtime.interactiveConfig()
 	case "doctor":
@@ -32,6 +35,59 @@ func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string)
 	default:
 		return nil
 	}
+}
+
+func (runtime *Runtime) interactiveSwitchProject() error {
+	projectIDValue, back, err := runtime.chooseProject("Select the active project", true)
+	if err != nil || back {
+		return err
+	}
+	global, path, err := runtime.loadGlobalConfig()
+	if err != nil {
+		return err
+	}
+	if _, exists := global.Projects[projectIDValue]; !exists {
+		if global.Projects == nil {
+			global.Projects = make(map[string]config.Project)
+		}
+		global.Projects[projectIDValue] = config.Project{}
+		if err := config.WriteGlobal(path, global); err != nil {
+			return err
+		}
+	}
+	runtime.activeProject = projectIDValue
+	fmt.Fprintf(runtime.Out, "\n%s\n", ui.SuccessMessage("Active project changed to "+projectIDValue))
+	fmt.Fprintf(runtime.Out, "%s\n\n", ui.InfoMessage("Direct commands can select it with --project "+projectIDValue))
+	return nil
+}
+
+func (runtime *Runtime) interactiveProjectID() string {
+	global, _, err := runtime.loadGlobalConfig()
+	if err != nil {
+		return ""
+	}
+	if runtime.activeProject != "" {
+		if _, exists := global.Projects[runtime.activeProject]; exists {
+			return runtime.activeProject
+		}
+		runtime.activeProject = ""
+	}
+	env, err := runtime.load(false)
+	if err == nil && env.effective.ProjectID != "" {
+		if _, exists := global.Projects[env.effective.ProjectID]; exists {
+			runtime.activeProject = env.effective.ProjectID
+			return runtime.activeProject
+		}
+	}
+	return ""
+}
+
+func (runtime *Runtime) requireInteractiveProject() (string, error) {
+	projectIDValue := runtime.interactiveProjectID()
+	if projectIDValue == "" {
+		return "", errors.New("no active project; initialize the current project or choose Switch project")
+	}
+	return projectIDValue, nil
 }
 
 func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
@@ -45,8 +101,8 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 	if err != nil || action == interactiveBack {
 		return err
 	}
-	projectIDValue, back, err := runtime.chooseProject("Select the snapshot project", false)
-	if err != nil || back {
+	projectIDValue, err := runtime.requireInteractiveProject()
+	if err != nil {
 		return err
 	}
 	switch action {
@@ -78,17 +134,17 @@ func (runtime *Runtime) interactiveConnections() error {
 	if err != nil || action == interactiveBack {
 		return err
 	}
+	projectIDValue, err := runtime.requireInteractiveProject()
+	if err != nil {
+		return err
+	}
 	if action == "list" {
-		runtime.announceDirectCommand("dbs", "connections", "list")
-		return runtime.interactiveViewed("Connections listed", func() error {
-			return runtime.runConnections("")
+		runtime.announceDirectCommand("dbs", "connections", "list", "--project", projectIDValue)
+		return runtime.interactiveViewed("Connections listed for "+projectIDValue, func() error {
+			return runtime.runConnections(projectIDValue)
 		})
 	}
 
-	projectIDValue, back, err := runtime.chooseProject("Select the connection project", action == "add")
-	if err != nil || back {
-		return err
-	}
 	if action == "add" {
 		name, err := runtime.promptUI("Connection name, for example production")
 		if err != nil {
@@ -186,8 +242,8 @@ func (runtime *Runtime) interactiveConfig() error {
 		runtime.announceDirectCommand("dbs", "config", "show")
 		return runtime.interactiveViewed("Effective configuration displayed", runtime.runConfigShow)
 	case "default-source":
-		projectIDValue, back, err := runtime.chooseProject("Select the project", false)
-		if err != nil || back {
+		projectIDValue, err := runtime.requireInteractiveProject()
+		if err != nil {
 			return err
 		}
 		profile, back, err := runtime.chooseProfile(projectIDValue, "Select the default connection", true)
@@ -245,6 +301,10 @@ func (runtime *Runtime) interactivePull(ctx context.Context) error {
 		return err
 	}
 	projectIDValue := env.effective.ProjectID
+	activeProject := runtime.interactiveProjectID()
+	if activeProject != "" && activeProject != projectIDValue {
+		return fmt.Errorf("active project is %q, but the current directory belongs to %q; switch back before synchronizing the local database", activeProject, projectIDValue)
+	}
 	profile, back, err := runtime.chooseProfile(projectIDValue, "Select the remote source", false)
 	if err != nil || back {
 		return err
@@ -309,17 +369,13 @@ func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue s
 			return runtime.runRestore(ctx, path, "", "", false)
 		})
 	}
-	destinationProject, back, err := runtime.chooseProject("Select the destination project", false)
+	profile, back, err := runtime.chooseProfile(projectIDValue, "Select the destination connection", false)
 	if err != nil || back {
 		return err
 	}
-	profile, back, err := runtime.chooseProfile(destinationProject, "Select the destination connection", false)
-	if err != nil || back {
-		return err
-	}
-	runtime.announceDirectCommand("dbs", "restore", path, "--to", profile, "--project", destinationProject)
-	return runtime.interactiveChanged("Snapshot restored to "+destinationProject+"/"+profile, func() error {
-		return runtime.runRestore(ctx, path, profile, destinationProject, false)
+	runtime.announceDirectCommand("dbs", "restore", path, "--to", profile, "--project", projectIDValue)
+	return runtime.interactiveChanged("Snapshot restored to "+projectIDValue+"/"+profile, func() error {
+		return runtime.runRestore(ctx, path, profile, projectIDValue, false)
 	})
 }
 
@@ -363,12 +419,20 @@ func (runtime *Runtime) chooseProject(title string, allowCreate bool) (string, b
 	if env, err := runtime.load(false); err == nil {
 		currentProject = env.effective.ProjectID
 	}
+	activeProject := runtime.interactiveProjectID()
 	choices := make([]ui.Choice, 0, len(global.Projects)+2)
-	if _, exists := global.Projects[currentProject]; currentProject != "" && exists {
-		choices = append(choices, ui.Choice{Label: currentProject + " (current project)", Value: "project:" + currentProject})
+	if _, exists := global.Projects[activeProject]; activeProject != "" && exists {
+		label := activeProject + " (active project)"
+		if activeProject == currentProject {
+			label = activeProject + " (active, current directory)"
+		}
+		choices = append(choices, ui.Choice{Label: label, Value: "project:" + activeProject})
+	}
+	if _, exists := global.Projects[currentProject]; currentProject != "" && currentProject != activeProject && exists {
+		choices = append(choices, ui.Choice{Label: currentProject + " (current directory)", Value: "project:" + currentProject})
 	}
 	for _, projectIDValue := range sortedProjectNames(global.Projects) {
-		if projectIDValue == currentProject {
+		if projectIDValue == activeProject || projectIDValue == currentProject {
 			continue
 		}
 		choices = append(choices, ui.Choice{Label: projectIDValue, Value: "project:" + projectIDValue})

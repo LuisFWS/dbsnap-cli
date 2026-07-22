@@ -13,6 +13,7 @@ const (
 	ActionPull        Action = "pull"
 	ActionSnapshots   Action = "snapshots"
 	ActionConnections Action = "connections"
+	ActionProject     Action = "project"
 	ActionConfig      Action = "config"
 	ActionDoctor      Action = "doctor"
 )
@@ -26,6 +27,7 @@ var standardMenuItems = []item{
 	{"Snapshots", ActionSnapshots},
 	{"Synchronize remote to local", ActionPull},
 	{"Connections", ActionConnections},
+	{"Switch project", ActionProject},
 	{"Configure", ActionConfig},
 	{"Run diagnostics", ActionDoctor},
 }

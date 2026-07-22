@@ -16,19 +16,27 @@ main menu contains:
 1. Snapshots: List, Create, Restore, or Delete.
 2. Synchronize remote to local.
 3. Connections.
-4. Configure.
-5. Run diagnostics.
+4. Switch project.
+5. Configure.
+6. Run diagnostics.
 
-Connections and configuration open nested menus. The user can navigate through
-available projects, profiles, and snapshots. After each completed action, DBS
-returns to the main menu. Before executing an action, it prints the equivalent
-direct command without connection URLs or passwords.
+Inside a configured directory, DBS selects that project automatically and
+shows its directory, default remote connection, connection names, local
+database, and snapshot count in the menu header. Snapshot, connection, and
+project-default actions use this active project without opening another project
+selector.
+
+`Switch project` changes the active project for the interactive session. The
+selector places the active project first, the current directory project next,
+and then lists the other configured projects. A project without a directory can
+also be created there. Direct commands select a project with `--project`.
+
+Connections and configuration open nested menus. After each completed action,
+DBS returns to the main menu. Before executing an action, it prints the
+equivalent direct command without connection URLs or passwords.
 
 The interactive interface uses distinct visual states for context, equivalent
 commands, successful changes, informational results, and errors.
-
-Every project selector places the current project first and then lists the
-other configured projects.
 
 The same safety policies are used by the menu and direct commands.
 

@@ -24,10 +24,10 @@ func TestInteractiveConnectionActionPrintsEquivalentDirectCommand(t *testing.T) 
 	}}))
 	output := &bytes.Buffer{}
 	runtime := NewRuntime(strings.NewReader(""), output, &bytes.Buffer{})
+	runtime.activeProject = "app"
 	runtime.Choose = chooseByTitle(map[string]string{
-		"Connections":                   "test",
-		"Select the connection project": "project:app",
-		"Select a connection":           "profile:production",
+		"Connections":         "test",
+		"Select a connection": "profile:production",
 	})
 
 	require.NoError(t, runtime.runInteractiveAction(context.Background(), "connections"))
@@ -50,9 +50,9 @@ func TestInteractiveConfigMigratesLegacyConnectionAndPrintsCommand(t *testing.T)
 	}))
 	output := &bytes.Buffer{}
 	runtime := NewRuntime(strings.NewReader(""), output, &bytes.Buffer{})
+	runtime.activeProject = "app"
 	runtime.Choose = chooseByTitle(map[string]string{
 		"Configuration":                 "default-source",
-		"Select the project":            "project:app",
 		"Select the default connection": "profile:production",
 	})
 
@@ -99,6 +99,65 @@ func TestProjectSelectorPlacesCurrentProjectFirst(t *testing.T) {
 	require.True(t, back)
 	require.NotEmpty(t, received)
 	require.Equal(t, "project:mx2", received[0].Value)
+}
+
+func TestProjectSelectorPlacesActiveProjectBeforeCurrentDirectory(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	require.NoError(t, config.WriteProject(filepath.Join(root, ".dbsync.yml"), config.ProjectFile{Project: "mx2"}))
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	require.NoError(t, config.WriteGlobal(path, config.Global{Projects: map[string]config.Project{
+		"alpha": {}, "mx2": {Directory: root}, "zeta": {},
+	}}))
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+	runtime.activeProject = "zeta"
+	var received []ui.Choice
+	runtime.Choose = func(title string, choices []ui.Choice) (string, error) {
+		received = choices
+		return interactiveBack, nil
+	}
+
+	_, back, err := runtime.chooseProject("Select project", false)
+
+	require.NoError(t, err)
+	require.True(t, back)
+	require.Len(t, received, 4)
+	require.Equal(t, "project:zeta", received[0].Value)
+	require.Contains(t, received[0].Label, "active project")
+	require.Equal(t, "project:mx2", received[1].Value)
+	require.Contains(t, received[1].Label, "current directory")
+}
+
+func TestInteractiveSummaryShowsCurrentProjectData(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	require.NoError(t, config.WriteProject(filepath.Join(root, ".dbsync.yml"), config.ProjectFile{Project: "mx2"}))
+	global := config.Global{Projects: map[string]config.Project{
+		"mx2": {
+			Directory:     root,
+			DefaultSource: "production",
+			Connections: map[string]config.ConnectionProfile{
+				"production": {URL: "mysql://user:secret@host/mx2"},
+			},
+		},
+	}}
+	global.Storage.SnapshotsDir = t.TempDir()
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	require.NoError(t, config.WriteGlobal(path, global))
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+
+	summary := runtime.interactiveSummary()
+
+	require.Contains(t, summary, "Active project: mx2 (current directory)")
+	require.Contains(t, summary, "Directory: "+root)
+	require.Contains(t, summary, "Remote default: production")
+	require.Contains(t, summary, "Connections: production")
+	require.Contains(t, summary, "Local database: unavailable")
+	require.Contains(t, summary, "Snapshots: 0")
 }
 
 func TestInteractiveConfigurationIsPrioritizedUntilProjectIsInitialized(t *testing.T) {

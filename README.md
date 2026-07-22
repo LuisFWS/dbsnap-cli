@@ -218,12 +218,22 @@ Run `dbs` without arguments to open the interactive menu.
 
 When the detected project has not been initialized or has no default remote
 connection, `Configure current project` is the first action. The normal order
-is Snapshots, Synchronize, Connections, Configure, and Diagnostics. Snapshots
-opens List, Create, Restore, and Delete.
+is Snapshots, Synchronize, Connections, Switch project, Configure, and
+Diagnostics. Snapshots opens List, Create, Restore, and Delete.
 
-Project selectors place the current project first, followed by other configured
-projects. The menu returns after each action. Before executing an action, it
-prints the equivalent non-interactive command:
+When DBS starts inside a configured project, that project becomes active
+automatically. The menu header shows its directory, default remote connection,
+connection names, detected local database, and snapshot count. Snapshot and
+connection actions use the active project directly instead of asking for a
+project on every operation.
+
+Use `Switch project` to work with another configured project during the same
+interactive session. The active project appears first, the project associated
+with the current directory appears next, and other projects follow. Direct
+commands select the same context with `--project <project>`.
+
+The menu returns after each action. Before executing an action, it prints the
+equivalent non-interactive command:
 
 ```text
 Equivalent direct command
