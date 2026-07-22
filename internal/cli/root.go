@@ -4,7 +4,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/luisf/dbs/internal/ui"
+	"github.com/LuisFWS/dbs/internal/ui"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )

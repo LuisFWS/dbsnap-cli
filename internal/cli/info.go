@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/luisf/dbs/internal/config"
-	"github.com/luisf/dbs/internal/operations"
+	"github.com/LuisFWS/dbs/internal/config"
+	"github.com/LuisFWS/dbs/internal/operations"
 	"github.com/spf13/cobra"
 )
 

@@ -3,7 +3,7 @@ package snapshot
 import (
 	"time"
 
-	"github.com/luisf/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/connection"
 )
 
 type Metadata struct {

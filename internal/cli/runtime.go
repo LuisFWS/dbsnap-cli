@@ -12,13 +12,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/luisf/dbs/internal/config"
-	"github.com/luisf/dbs/internal/connection"
-	"github.com/luisf/dbs/internal/operations"
-	"github.com/luisf/dbs/internal/project"
-	"github.com/luisf/dbs/internal/secrets"
-	"github.com/luisf/dbs/internal/snapshot"
-	"github.com/luisf/dbs/internal/ui"
+	"github.com/LuisFWS/dbs/internal/config"
+	"github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/operations"
+	"github.com/LuisFWS/dbs/internal/project"
+	"github.com/LuisFWS/dbs/internal/secrets"
+	"github.com/LuisFWS/dbs/internal/snapshot"
+	"github.com/LuisFWS/dbs/internal/ui"
 )
 
 type Runtime struct {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/luisf/dbs/internal/connection"
-	"github.com/luisf/dbs/internal/snapshot"
+	"github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/snapshot"
 )
 
 type RestoreOptions struct {

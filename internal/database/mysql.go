@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/luisf/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/connection"
 )
 
 type MySQLClient struct {

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/luisf/dbs/internal/config"
-	"github.com/luisf/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/config"
+	"github.com/LuisFWS/dbs/internal/connection"
 )
 
 func ResolveLocal(context Context, override config.Local) (connection.Connection, error) {

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/luisf/dbs/internal/config"
+	"github.com/LuisFWS/dbs/internal/config"
 	"github.com/spf13/cobra"
 )
 

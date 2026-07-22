@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/luisf/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/connection"
 )
 
 type PostgresClient struct {

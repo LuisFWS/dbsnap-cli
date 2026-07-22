@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/luisf/dbs/internal/config"
-	connectionpkg "github.com/luisf/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/config"
+	connectionpkg "github.com/LuisFWS/dbs/internal/connection"
 	"github.com/stretchr/testify/require"
 )
 

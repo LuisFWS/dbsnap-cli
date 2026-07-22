@@ -1,4 +1,4 @@
-module github.com/luisf/dbs
+module github.com/LuisFWS/dbs
 
 go 1.23
 

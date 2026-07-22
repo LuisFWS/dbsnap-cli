@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/luisf/dbs/internal/cli"
+	"github.com/LuisFWS/dbs/internal/cli"
 )
 
 var version = "dev"

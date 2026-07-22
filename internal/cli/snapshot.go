@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/luisf/dbs/internal/database"
+	"github.com/LuisFWS/dbs/internal/database"
 	"github.com/spf13/cobra"
 )
 

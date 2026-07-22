@@ -12,7 +12,7 @@ credentials, connection URLs, or `op://` references.
 ## Install
 
 ```bash
-go install github.com/luisf/dbs/cmd/dbs@latest
+go install github.com/LuisFWS/dbs/cmd/dbs@latest
 ```
 
 DBS requires the matching native clients: `pg_dump`/`pg_restore`/`psql` or

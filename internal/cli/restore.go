@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/luisf/dbs/internal/connection"
-	"github.com/luisf/dbs/internal/operations"
+	"github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/operations"
 	"github.com/spf13/cobra"
 )
 

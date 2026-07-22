@@ -9,7 +9,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/luisf/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/connection"
 )
 
 type Runner interface {
