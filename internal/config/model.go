@@ -65,7 +65,7 @@ type Global struct {
 
 type ProjectFile struct {
 	Project      string `yaml:"project"`
-	Local        *Local `yaml:"local"`
+	Local        *Local `yaml:"local,omitempty"`
 	SnapshotsDir string `yaml:"snapshots_dir,omitempty"`
 }
 

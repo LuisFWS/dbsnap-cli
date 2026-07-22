@@ -19,6 +19,7 @@ import (
 	"github.com/LuisFWS/dbs/internal/secrets"
 	"github.com/LuisFWS/dbs/internal/snapshot"
 	"github.com/LuisFWS/dbs/internal/ui"
+	"golang.org/x/term"
 )
 
 type Runtime struct {
@@ -124,6 +125,26 @@ func (runtime *Runtime) prompt(message string) (string, error) {
 	value, err := runtime.reader.ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return "", errors.New("could not read confirmation")
+	}
+	return strings.TrimSpace(value), nil
+}
+
+func (runtime *Runtime) promptSensitive(message string) (string, error) {
+	fmt.Fprintf(runtime.Out, "%s: ", message)
+	if input, ok := runtime.In.(*os.File); ok && term.IsTerminal(int(input.Fd())) {
+		value, err := term.ReadPassword(int(input.Fd()))
+		fmt.Fprintln(runtime.Out)
+		if err != nil {
+			return "", errors.New("could not read the connection value")
+		}
+		return strings.TrimSpace(string(value)), nil
+	}
+	if runtime.reader == nil {
+		runtime.reader = bufio.NewReader(runtime.In)
+	}
+	value, err := runtime.reader.ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", errors.New("could not read the connection value")
 	}
 	return strings.TrimSpace(value), nil
 }

@@ -93,10 +93,42 @@ Lists snapshot time, driver, path, and size from the effective snapshot store.
 
 ```bash
 dbs connections
+dbs connections list
 ```
 
-Resolves each global profile, including `op://` references, and displays only
-the profile name, normalized driver, masked host, and database.
+Both forms list global profiles. Direct URLs are parsed and displayed with the
+normalized driver, masked host, and database. An `op://` value is displayed
+only as a 1Password reference and is never resolved by this command.
+
+### Add or edit a profile
+
+```bash
+dbs connections add <name>
+dbs connections edit <name>
+```
+
+DBS prompts for a supported database URL or an `op://vault/item/field`
+reference. The value is not echoed in an interactive terminal, so it does not
+need to be supplied as a command-line argument. Direct URLs are validated
+before being saved.
+
+### Remove a profile
+
+```bash
+dbs connections remove <name>
+dbs connections remove <name> --yes
+```
+
+Removal asks for confirmation. `--yes` skips only that confirmation.
+
+### Validate a profile
+
+```bash
+dbs connections test <name>
+```
+
+Resolves a 1Password reference when present and validates the resulting URL.
+It does not connect to the database or execute a query.
 
 ## `dbs config show`
 
@@ -106,6 +138,19 @@ dbs config show
 
 Shows the effective global path, snapshot directory, project ID, default
 source, connection names, and project names. URLs and credentials are omitted.
+
+## `dbs config set`
+
+```bash
+dbs config set snapshots-dir <directory>
+dbs config set project-snapshots-dir <directory>
+dbs config set default-source <profile>
+```
+
+- `snapshots-dir` updates the private global configuration.
+- `project-snapshots-dir` updates `.dbsync.yml` for the detected project.
+- `default-source` associates an existing global profile with the detected
+  project.
 
 ## `dbs doctor`
 

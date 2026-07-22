@@ -13,6 +13,23 @@ DBS uses:
 The CLI writes this file with mode `0600` and creates its directory with mode
 `0700` when the directory does not exist.
 
+Manage its common settings without editing YAML:
+
+```bash
+dbs connections add production
+dbs connections list
+dbs connections edit production
+dbs connections test production
+dbs connections remove production
+
+dbs config set snapshots-dir ~/DatabaseBackups
+dbs config set default-source production
+```
+
+The add and edit prompts do not echo the connection value in an interactive
+terminal. The value therefore does not need to appear in shell arguments or
+shell history. Manual YAML editing remains supported.
+
 ```yaml
 storage:
   snapshots_dir: ~/DatabaseBackups
@@ -96,6 +113,12 @@ project: my-app
 local:
   resolver: auto
 snapshots_dir: ~/DatabaseBackups/my-app
+```
+
+Set its snapshot directory from the detected project:
+
+```bash
+dbs config set project-snapshots-dir ~/DatabaseBackups/my-app
 ```
 
 | Field | Required | Meaning |

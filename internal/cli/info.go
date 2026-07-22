@@ -36,36 +36,16 @@ func (runtime *Runtime) runList() error {
 	return nil
 }
 
-func newConnectionsCommand(runtime *Runtime) *cobra.Command {
-	return &cobra.Command{Use: "connections", Short: "Show resolved global connections with secrets masked", Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runConnections() }}
-}
-
-func (runtime *Runtime) runConnections() error {
-	env, err := runtime.load(false)
-	if err != nil {
-		return err
-	}
-	names := sortedProfileNames(env.effective.Global)
-	if len(names) == 0 {
-		fmt.Fprintln(runtime.Out, "No global connection profiles configured")
-		return nil
-	}
-	for _, name := range names {
-		resolved, err := runtime.resolveProfile(env.effective, name)
-		if err != nil {
-			fmt.Fprintf(runtime.Out, "%s: unavailable (%v)\n", name, err)
-			continue
-		}
-		fmt.Fprintf(runtime.Out, "%s: %s://%s/%s\n", name, resolved.Driver, resolved.MaskedHost(), resolved.Database)
-	}
-	return nil
-}
-
 func newConfigCommand(runtime *Runtime) *cobra.Command {
-	command := &cobra.Command{Use: "config", Short: "Inspect DBS configuration"}
+	command := &cobra.Command{Use: "config", Short: "Inspect and update DBS configuration"}
 	command.AddCommand(&cobra.Command{Use: "show", Short: "Show effective configuration with secrets masked", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runConfigShow() }})
+	command.AddCommand(&cobra.Command{
+		Use:   "set <key> <value>",
+		Short: "Set snapshots-dir, project-snapshots-dir, or default-source",
+		Args:  cobra.ExactArgs(2),
+		RunE:  func(cmd *cobra.Command, args []string) error { return runtime.runConfigSet(args[0], args[1]) },
+	})
 	return command
 }
 

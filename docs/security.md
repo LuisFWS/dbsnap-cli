@@ -14,13 +14,16 @@
 - Passwords are passed only through the child process environment.
 - Connection URLs, passwords, tokens, and resolved 1Password values are not
   written to logs or snapshot metadata.
+- `dbs connections add` and `edit` read the connection value without terminal
+  echo and do not require it as a command-line argument.
 - `.dbsync.yml` is strictly validated because it is intended for version
   control. Remote credentials belong only in the global configuration.
 
 DBS orchestrates logical dumps. It is not a replacement for physical backups,
 WAL/PITR, server retention, or managed backup services.
 
-Before the first remote restore, verify the destination profile with
-`dbs connections`, inspect the displayed plan, and confirm that the snapshot is
-from the intended source. Keep server-side backups and recovery procedures in
-place even when using DBS successfully.
+Before the first remote restore, inspect the destination profile with
+`dbs connections list`, validate it with `dbs connections test <profile>`,
+inspect the displayed restore plan, and confirm that the snapshot is from the
+intended source. Keep server-side backups and recovery procedures in place even
+when using DBS successfully.

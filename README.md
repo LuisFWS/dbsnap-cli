@@ -73,7 +73,27 @@ DBS detects Laravel from `artisan` and Prisma from `prisma/schema.prisma` or
 
 ### 2. Add a remote connection profile
 
-Edit `~/.config/dbs/config.yml`:
+Create the profile directly from the terminal:
+
+```bash
+dbs connections add production
+dbs connections list
+dbs connections test production
+```
+
+`add` asks for a PostgreSQL, MySQL, or MariaDB URL, or an `op://` reference.
+The value is not echoed while typing in an interactive terminal and is stored
+only in the private global configuration file.
+
+Configure the snapshot directory and make the new profile the default source
+for the current project:
+
+```bash
+dbs config set snapshots-dir ~/DatabaseBackups
+dbs config set default-source production
+```
+
+The resulting `~/.config/dbs/config.yml` is equivalent to:
 
 ```yaml
 storage:
@@ -128,12 +148,14 @@ configuration.
 
 ```bash
 dbs doctor
-dbs connections
+dbs connections list
+dbs connections test production
 dbs config show
 ```
 
-These commands mask connection details and never print passwords or resolved
-1Password values.
+`connections list` never resolves 1Password references. `connections test`
+resolves and validates the selected URL but does not open a database
+connection. Neither command prints passwords or resolved 1Password values.
 
 ### 5. Pull the default remote database into the local project
 
@@ -192,8 +214,16 @@ Run `dbs` without arguments to open the interactive menu.
 | `dbs restore <snapshot> --yes` | Skip only the local restore confirmation. |
 | `dbs restore <snapshot> --to <profile>` | Restore to an explicit remote profile with reinforced confirmation. |
 | `dbs list` | List snapshots in the effective snapshot directory. |
-| `dbs connections` | Resolve and display profiles with secrets and hosts masked. |
+| `dbs connections` | List configured profiles; alias for `dbs connections list`. |
+| `dbs connections list` | List profiles without resolving 1Password references. |
+| `dbs connections add <name>` | Add a global profile through a private prompt. |
+| `dbs connections edit <name>` | Replace a global profile value through a private prompt. |
+| `dbs connections remove <name>` | Remove a global profile after confirmation. |
+| `dbs connections test <name>` | Resolve and validate one profile without connecting to its database. |
 | `dbs config show` | Show effective configuration without connection URLs. |
+| `dbs config set snapshots-dir <dir>` | Set the global snapshot directory. |
+| `dbs config set project-snapshots-dir <dir>` | Set the current project's snapshot directory. |
+| `dbs config set default-source <profile>` | Set the current project's default remote source. |
 | `dbs doctor` | Check native clients, 1Password CLI, configuration, and profiles. |
 | `dbs completion <shell>` | Generate completion for Bash, Zsh, Fish, or PowerShell. |
 | `dbs --version` | Display the installed version. |
