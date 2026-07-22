@@ -24,6 +24,10 @@ func TestConnectionsCommandRegistersManagementSubcommands(t *testing.T) {
 	require.NotNil(t, command.PersistentFlags().Lookup("project"))
 }
 
+func TestPrioritizeNameMovesCurrentProjectToFront(t *testing.T) {
+	require.Equal(t, []string{"mx2", "alpha", "zeta"}, prioritizeName([]string{"alpha", "mx2", "zeta"}, "mx2"))
+}
+
 func TestConnectionAddScopesToCurrentProjectAndSetsFirstAsDefault(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

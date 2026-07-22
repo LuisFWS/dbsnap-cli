@@ -9,20 +9,23 @@ complete connection URL, password, token, or resolved 1Password value.
 dbs
 ```
 
-Opens the interactive menu when stdin is a terminal. The menu contains:
+When the current project is not initialized or has no default remote
+connection, the first action is `Configure current project`. Otherwise, the
+main menu contains:
 
-1. Synchronize remote to local.
-2. Create snapshot.
-3. Restore snapshot.
-4. List snapshots.
-5. Manage connections.
-6. Configure DBS.
-7. Run diagnostics.
+1. Snapshots: List, Create, Restore, or Delete.
+2. Synchronize remote to local.
+3. Connections.
+4. Configure.
+5. Run diagnostics.
 
 Connections and configuration open nested menus. The user can navigate through
 available projects, profiles, and snapshots. After each completed action, DBS
 returns to the main menu. Before executing an action, it prints the equivalent
 direct command without connection URLs or passwords.
+
+Every project selector places the current project first and then lists the
+other configured projects.
 
 The same safety policies are used by the menu and direct commands.
 
@@ -97,9 +100,23 @@ command is executed outside that project's directory.
 
 ```bash
 dbs list
+dbs list --project <project>
 ```
 
-Lists snapshot time, driver, path, and size from the effective snapshot store.
+Lists snapshot time, driver, path, and size for the current project. Pass
+`--project` to select another configured project. Outside a project and without
+the flag, it lists the global snapshot store.
+
+## `dbs delete`
+
+```bash
+dbs delete <snapshot>
+dbs delete <snapshot> --project <project>
+dbs delete <snapshot> --yes
+```
+
+Validates the snapshot and moves both the dump and its `.meta.json` file to
+`~/.Trash/dbs`. Confirmation is required unless `--yes` is supplied.
 
 ## `dbs connections`
 

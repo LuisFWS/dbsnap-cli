@@ -12,19 +12,38 @@ import (
 )
 
 func newListCommand(runtime *Runtime) *cobra.Command {
-	return &cobra.Command{Use: "list", Short: "List available snapshots", Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runList() }}
+	var projectIDValue string
+	command := &cobra.Command{Use: "list", Short: "List available snapshots", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runList(projectIDValue) }}
+	command.Flags().StringVar(&projectIDValue, "project", "", "project ID (inferred from the current directory when possible)")
+	return command
 }
 
-func (runtime *Runtime) runList() error {
+func (runtime *Runtime) runList(requestedProject string) error {
 	env, err := runtime.load(false)
 	if err != nil {
 		return err
+	}
+	projectIDValue := requestedProject
+	if requestedProject != "" {
+		env, err = runtime.environmentForProject(requestedProject)
+		if err != nil {
+			return err
+		}
+	} else if env.effective.ProjectID != "" {
+		projectIDValue = env.effective.ProjectID
 	}
 	records, err := env.store.List()
 	if err != nil {
 		return err
 	}
+	filtered := records[:0]
+	for _, record := range records {
+		if projectIDValue == "" || record.Metadata.Project == projectIDValue {
+			filtered = append(filtered, record)
+		}
+	}
+	records = filtered
 	if len(records) == 0 {
 		fmt.Fprintln(runtime.Out, "No snapshots found")
 		return nil

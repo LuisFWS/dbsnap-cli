@@ -75,7 +75,13 @@ func (runtime *Runtime) runConnections(projectFilter string) error {
 
 	writer := tabwriter.NewWriter(runtime.Out, 0, 4, 2, ' ', 0)
 	rows := 0
-	for _, projectIDValue := range sortedProjectNames(global.Projects) {
+	projectNames := sortedProjectNames(global.Projects)
+	if projectFilter == "" {
+		if env, err := runtime.load(false); err == nil && env.effective.ProjectID != "" {
+			projectNames = prioritizeName(projectNames, env.effective.ProjectID)
+		}
+	}
+	for _, projectIDValue := range projectNames {
 		if projectFilter != "" && projectIDValue != projectFilter {
 			continue
 		}
@@ -321,6 +327,20 @@ func sortedProjectNames(projects map[string]config.Project) []string {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	return names
+}
+
+func prioritizeName(names []string, selected string) []string {
+	for index, name := range names {
+		if name != selected {
+			continue
+		}
+		result := make([]string, 0, len(names))
+		result = append(result, selected)
+		result = append(result, names[:index]...)
+		result = append(result, names[index+1:]...)
+		return result
+	}
 	return names
 }
 

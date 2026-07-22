@@ -20,7 +20,7 @@ func TestRootCommandRegistersPublicCommands(t *testing.T) {
 		names[child.Name()] = true
 	}
 
-	for _, name := range []string{"init", "pull", "snapshot", "restore", "list", "connections", "config", "doctor"} {
+	for _, name := range []string{"init", "pull", "snapshot", "restore", "list", "delete", "connections", "config", "doctor"} {
 		require.True(t, names[name], name)
 	}
 }

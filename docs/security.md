@@ -9,6 +9,8 @@
   destination database name. `--yes` never bypasses these gates.
 - Dumps are validated as non-empty, stored with a SHA-256 checksum, and checked
   again before restore.
+- Snapshot deletion moves both the dump and metadata to `~/.Trash/dbs` instead
+  of permanently removing them.
 - Database clients are invoked with executable and argument arrays, never a
   shell command string.
 - Passwords are passed only through the child process environment.

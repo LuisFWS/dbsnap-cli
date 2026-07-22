@@ -63,19 +63,59 @@ func (runtime *Runtime) load(requireProject bool) (environment, error) {
 	if err != nil {
 		return environment{}, err
 	}
-	snapshotsDir := effective.SnapshotsDir
-	if snapshotsDir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return environment{}, errors.New("snapshot directory is not configured")
-		}
-		snapshotsDir = filepath.Join(home, "DatabaseBackups")
-	}
-	snapshotsDir, err = expandUserPath(snapshotsDir)
+	snapshotsDir, err := resolveSnapshotsDir(effective.SnapshotsDir)
 	if err != nil {
 		return environment{}, err
 	}
 	return environment{context: contextValue, effective: effective, store: snapshot.Store{Root: snapshotsDir}}, nil
+}
+
+func (runtime *Runtime) environmentForProject(projectIDValue string) (environment, error) {
+	env, err := runtime.load(false)
+	if err != nil {
+		return environment{}, err
+	}
+	if projectIDValue == "" || projectIDValue == env.effective.ProjectID {
+		if _, err := selectProject(&env, projectIDValue); err != nil {
+			return environment{}, err
+		}
+		return env, nil
+	}
+	projectEntry, exists := env.effective.Global.Projects[projectIDValue]
+	if !exists {
+		return environment{}, fmt.Errorf("project %q was not found", projectIDValue)
+	}
+	projectPath := ""
+	if projectEntry.Directory != "" {
+		directory, err := expandUserPath(projectEntry.Directory)
+		if err != nil {
+			return environment{}, err
+		}
+		projectPath = filepath.Join(directory, ".dbsync.yml")
+	}
+	effective, err := config.Load("", projectPath)
+	if err != nil {
+		return environment{}, err
+	}
+	effective.ProjectID = projectIDValue
+	effective.DefaultSource = projectEntry.DefaultSource
+	effective.Connections = effective.Global.ConnectionsForProject(projectIDValue)
+	snapshotsDir, err := resolveSnapshotsDir(effective.SnapshotsDir)
+	if err != nil {
+		return environment{}, err
+	}
+	return environment{effective: effective, store: snapshot.Store{Root: snapshotsDir}}, nil
+}
+
+func resolveSnapshotsDir(value string) (string, error) {
+	if value == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", errors.New("snapshot directory is not configured")
+		}
+		value = filepath.Join(home, "DatabaseBackups")
+	}
+	return expandUserPath(value)
 }
 
 func (runtime *Runtime) resolveProfile(effective config.Effective, name string) (connection.Connection, error) {
@@ -261,4 +301,23 @@ func (runtime *Runtime) interactiveSummary() string {
 		return fmt.Sprintf("Project: %s\nRemote default: %s\nLocal database: unavailable", projectName, remoteSummary)
 	}
 	return fmt.Sprintf("Project: %s\nRemote default: %s\nLocal database: %s %s/%s", projectName, remoteSummary, local.Driver, local.MaskedHost(), local.Database)
+}
+
+func (runtime *Runtime) interactiveNeedsConfiguration() bool {
+	env, err := runtime.load(false)
+	if err != nil || env.context == nil {
+		return false
+	}
+	if interactiveEnvironmentNeedsInitialization(env) {
+		return true
+	}
+	return env.effective.DefaultSource == "" || len(env.effective.Connections) == 0
+}
+
+func interactiveEnvironmentNeedsInitialization(env environment) bool {
+	if env.context == nil || env.effective.Project.Project == "" {
+		return env.context != nil
+	}
+	_, registered := env.effective.Global.Projects[env.effective.Project.Project]
+	return !registered
 }

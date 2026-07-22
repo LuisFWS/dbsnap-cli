@@ -208,12 +208,22 @@ Remote restore is intentionally difficult to automate. It always requires
 `--to`, an interactive confirmation, and the exact typed destination database
 name. `--yes` never bypasses those remote gates.
 
+Move a snapshot and its metadata to the macOS Trash:
+
+```bash
+dbs delete /absolute/path/to/snapshot.dump
+```
+
 Run `dbs` without arguments to open the interactive menu.
 
-The main menu is a complete guided interface. It provides nested navigation for
-connections and configuration, lets you select available projects, profiles,
-and snapshots, and returns to the main menu after each action. Before executing
-an action, it prints the equivalent non-interactive command:
+When the detected project has not been initialized or has no default remote
+connection, `Configure current project` is the first action. The normal order
+is Snapshots, Synchronize, Connections, Configure, and Diagnostics. Snapshots
+opens List, Create, Restore, and Delete.
+
+Project selectors place the current project first, followed by other configured
+projects. The menu returns after each action. Before executing an action, it
+prints the equivalent non-interactive command:
 
 ```text
 Direct command: dbs snapshot production --project my-app
@@ -234,7 +244,8 @@ Connection URLs and passwords are never included in that command.
 | `dbs restore <snapshot>` | Restore a snapshot to the detected local database. |
 | `dbs restore <snapshot> --yes` | Skip only the local restore confirmation. |
 | `dbs restore <snapshot> --to <profile>` | Restore to a remote profile in the current project with reinforced confirmation. |
-| `dbs list` | List snapshots in the effective snapshot directory. |
+| `dbs list [--project <project>]` | List snapshots for the current or explicit project. |
+| `dbs delete <snapshot> [--project <project>]` | Move a snapshot and its metadata to the Trash. |
 | `dbs connections` | List profiles grouped by project; alias for `dbs connections list`. |
 | `dbs connections list [--project <project>]` | List project profiles without resolving 1Password references. |
 | `dbs connections add <name> [--project <project>]` | Add a project profile through a private prompt. |

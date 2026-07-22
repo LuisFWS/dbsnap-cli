@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -70,6 +71,47 @@ func TestAnnounceDirectCommandQuotesArgumentsForCopying(t *testing.T) {
 	runtime.announceDirectCommand("dbs", "config", "set", "snapshots-dir", "/tmp/My Backups")
 
 	require.Equal(t, "\nDirect command: dbs config set snapshots-dir '/tmp/My Backups'\n\n", output.String())
+}
+
+func TestProjectSelectorPlacesCurrentProjectFirst(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	require.NoError(t, config.WriteProject(filepath.Join(root, ".dbsync.yml"), config.ProjectFile{Project: "mx2"}))
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	require.NoError(t, config.WriteGlobal(path, config.Global{Projects: map[string]config.Project{
+		"alpha": {}, "mx2": {Directory: root}, "zeta": {},
+	}}))
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+	var received []ui.Choice
+	runtime.Choose = func(title string, choices []ui.Choice) (string, error) {
+		received = choices
+		return interactiveBack, nil
+	}
+
+	_, back, err := runtime.chooseProject("Select project", false)
+
+	require.NoError(t, err)
+	require.True(t, back)
+	require.NotEmpty(t, received)
+	require.Equal(t, "project:mx2", received[0].Value)
+}
+
+func TestInteractiveConfigurationIsPrioritizedUntilProjectIsInitialized(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	require.NoError(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}\n"), 0o600))
+	runtime := NewRuntime(strings.NewReader("postgresql://user:secret@host/app\n"), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+
+	require.True(t, runtime.interactiveNeedsConfiguration())
+	require.NoError(t, runtime.runInit())
+	require.True(t, runtime.interactiveNeedsConfiguration())
+	env, err := runtime.load(false)
+	require.NoError(t, err)
+	require.NoError(t, runtime.runConnectionAdd("production", env.effective.ProjectID))
+	require.False(t, runtime.interactiveNeedsConfiguration())
 }
 
 func chooseByTitle(selections map[string]string) func(string, []ui.Choice) (string, error) {

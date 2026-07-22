@@ -1,0 +1,72 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/LuisFWS/dbs/internal/config"
+	"github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/snapshot"
+	"github.com/stretchr/testify/require"
+)
+
+func TestDeleteMovesSnapshotAndMetadataToTrash(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	record := saveTestSnapshot(t, filepath.Join(home, "DatabaseBackups"), "app", "production", "app")
+	output := &bytes.Buffer{}
+	runtime := NewRuntime(strings.NewReader(""), output, &bytes.Buffer{})
+	cwd := t.TempDir()
+	runtime.Getwd = func() (string, error) { return cwd, nil }
+
+	require.NoError(t, runtime.runDelete(record.Path, "", true))
+
+	require.NoFileExists(t, record.Path)
+	require.NoFileExists(t, record.MetadataPath)
+	destination := filepath.Join(home, ".Trash", "dbs", filepath.Base(record.Path))
+	require.FileExists(t, destination)
+	require.FileExists(t, destination+".meta.json")
+	require.Contains(t, output.String(), "Snapshot moved to Trash")
+}
+
+func TestListFiltersSnapshotsByProject(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := filepath.Join(home, "DatabaseBackups")
+	appRecord := saveTestSnapshot(t, root, "app", "production", "app_db")
+	otherRecord := saveTestSnapshot(t, root, "other", "production", "other_db")
+	globalPath, err := config.GlobalPath()
+	require.NoError(t, err)
+	require.NoError(t, config.WriteGlobal(globalPath, config.Global{Projects: map[string]config.Project{
+		"app": {}, "other": {},
+	}}))
+	output := &bytes.Buffer{}
+	runtime := NewRuntime(strings.NewReader(""), output, &bytes.Buffer{})
+	cwd := t.TempDir()
+	runtime.Getwd = func() (string, error) { return cwd, nil }
+
+	require.NoError(t, runtime.runList("app"))
+
+	require.Contains(t, output.String(), appRecord.Path)
+	require.NotContains(t, output.String(), otherRecord.Path)
+}
+
+func saveTestSnapshot(t *testing.T, root, projectIDValue, profile, database string) snapshot.Record {
+	t.Helper()
+	dump := filepath.Join(t.TempDir(), "dump.sql")
+	require.NoError(t, os.WriteFile(dump, []byte("select 1;\n"), 0o600))
+	store := snapshot.Store{Root: root, Now: func() time.Time {
+		return time.Date(2026, 7, 22, 12, 0, 0, 0, time.UTC)
+	}}
+	record, err := store.Save(dump, snapshot.Metadata{
+		Project: projectIDValue, Profile: profile, Driver: connection.DriverPostgres, Database: database,
+	})
+	require.NoError(t, err)
+	return record
+}

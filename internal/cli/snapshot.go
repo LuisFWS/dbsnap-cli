@@ -28,11 +28,8 @@ func newSnapshotCommand(runtime *Runtime) *cobra.Command {
 }
 
 func (runtime *Runtime) runSnapshot(ctx context.Context, profile, requestedProject string) error {
-	env, err := runtime.load(false)
+	env, err := runtime.environmentForProject(requestedProject)
 	if err != nil {
-		return err
-	}
-	if _, err := selectProject(&env, requestedProject); err != nil {
 		return err
 	}
 	if profile == "" {

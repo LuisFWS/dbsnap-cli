@@ -26,7 +26,7 @@ func newRootCommand(version string, runtime *Runtime) *cobra.Command {
 				return nil
 			}
 			for {
-				action, err := ui.Run(runtime.interactiveSummary())
+				action, err := ui.Run(runtime.interactiveSummary(), runtime.interactiveNeedsConfiguration())
 				if err != nil {
 					return err
 				}
@@ -45,7 +45,7 @@ func newRootCommand(version string, runtime *Runtime) *cobra.Command {
 	cmd.SetErr(runtime.ErrOut)
 	cmd.AddCommand(
 		newInitCommand(runtime), newPullCommand(runtime), newSnapshotCommand(runtime),
-		newRestoreCommand(runtime), newListCommand(runtime), newConnectionsCommand(runtime),
+		newRestoreCommand(runtime), newListCommand(runtime), newDeleteCommand(runtime), newConnectionsCommand(runtime),
 		newConfigCommand(runtime), newDoctorCommand(runtime),
 	)
 	return cmd

@@ -11,9 +11,7 @@ type Action string
 
 const (
 	ActionPull        Action = "pull"
-	ActionSnapshot    Action = "snapshot"
-	ActionRestore     Action = "restore"
-	ActionList        Action = "list"
+	ActionSnapshots   Action = "snapshots"
 	ActionConnections Action = "connections"
 	ActionConfig      Action = "config"
 	ActionDoctor      Action = "doctor"
@@ -24,13 +22,11 @@ type item struct {
 	Action Action
 }
 
-var menuItems = []item{
+var standardMenuItems = []item{
+	{"Snapshots", ActionSnapshots},
 	{"Synchronize remote to local", ActionPull},
-	{"Create snapshot", ActionSnapshot},
-	{"Restore snapshot", ActionRestore},
-	{"List snapshots", ActionList},
-	{"Manage connections", ActionConnections},
-	{"Configure DBS", ActionConfig},
+	{"Connections", ActionConnections},
+	{"Configure", ActionConfig},
 	{"Run diagnostics", ActionDoctor},
 }
 
@@ -39,11 +35,23 @@ type Menu struct {
 	selected Action
 	done     bool
 	summary  string
+	items    []item
 }
 
-func NewMenu() Menu { return Menu{} }
+func NewMenu() Menu { return newMenu("", false) }
 
-func NewMenuWithSummary(summary string) Menu { return Menu{summary: summary} }
+func NewMenuWithSummary(summary string) Menu { return newMenu(summary, false) }
+
+func NewMenuWithConfiguration(summary string) Menu { return newMenu(summary, true) }
+
+func newMenu(summary string, configureFirst bool) Menu {
+	items := make([]item, 0, len(standardMenuItems)+1)
+	if configureFirst {
+		items = append(items, item{"Configure current project", ActionConfig})
+	}
+	items = append(items, standardMenuItems...)
+	return Menu{summary: summary, items: items}
+}
 
 func (Menu) Init() tea.Cmd { return nil }
 
@@ -61,11 +69,11 @@ func (menu Menu) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			menu.cursor--
 		}
 	case "down", "j":
-		if menu.cursor < len(menuItems)-1 {
+		if menu.cursor < len(menu.items)-1 {
 			menu.cursor++
 		}
 	case "enter":
-		menu.selected = menuItems[menu.cursor].Action
+		menu.selected = menu.items[menu.cursor].Action
 		menu.done = true
 		return menu, tea.Quit
 	}
@@ -82,7 +90,7 @@ func (menu Menu) View() string {
 		builder.WriteString(menu.summary)
 		builder.WriteString("\n\n")
 	}
-	for index, item := range menuItems {
+	for index, item := range menu.items {
 		cursor := "  "
 		if index == menu.cursor {
 			cursor = "> "
@@ -95,10 +103,12 @@ func (menu Menu) View() string {
 
 func (menu Menu) Selected() (Action, bool) { return menu.selected, menu.selected != "" }
 
-func Run(summary ...string) (Action, error) {
+func Run(summary string, configureFirst ...bool) (Action, error) {
 	menu := NewMenu()
-	if len(summary) > 0 {
-		menu = NewMenuWithSummary(summary[0])
+	if len(configureFirst) > 0 && configureFirst[0] {
+		menu = NewMenuWithConfiguration(summary)
+	} else if summary != "" {
+		menu = NewMenuWithSummary(summary)
 	}
 	result, err := tea.NewProgram(menu).Run()
 	if err != nil {
