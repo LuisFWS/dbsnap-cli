@@ -57,6 +57,10 @@ func RenderMenuBlock(content string) string {
 	return menuLabelStyle.Render("ACTIONS") + "\n" + menuBlockStyle.Render(content)
 }
 
+func RenderChoiceMenuBlock(title, content string, width int) string {
+	return menuLabelStyle.Render(strings.ToUpper(title)) + "\n" + menuBlockStyle.Width(width).Render(content)
+}
+
 func RenderMenuItem(label string, selected, warning bool) string {
 	if selected {
 		return selectedStyle.Render("● " + label)
@@ -69,6 +73,10 @@ func RenderMenuItem(label string, selected, warning bool) string {
 
 func RenderFooter() string {
 	return mutedStyle.Render("↑/↓ navigate  •  enter select  •  q/ctrl+c quit")
+}
+
+func RenderChoiceFooter() string {
+	return mutedStyle.Render("↑/↓ navigate  •  enter select  •  ←/esc back  •  q/ctrl+c quit")
 }
 
 func RenderSectionTitle(title string) string {
