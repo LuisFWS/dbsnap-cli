@@ -9,22 +9,35 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBackableSelectTreatsLeftAsBack(t *testing.T) {
-	model := &backableSelect{form: huh.NewForm(huh.NewGroup(huh.NewSelect[string]()))}
+func TestBackNavigationFilterTreatsLeftAsBack(t *testing.T) {
+	back := false
+	filter := backNavigationFilter(&back)
 
-	updated, command := model.Update(tea.KeyMsg{Type: tea.KeyLeft})
+	message := filter(nil, tea.KeyMsg{Type: tea.KeyLeft})
 
-	require.True(t, updated.(*backableSelect).back)
-	require.NotNil(t, command)
+	require.True(t, back)
+	require.Equal(t, tea.KeyCtrlC, message.(tea.KeyMsg).Type)
 }
 
-func TestBackableSelectTreatsEscapeAsBack(t *testing.T) {
-	model := &backableSelect{form: huh.NewForm(huh.NewGroup(huh.NewSelect[string]()))}
+func TestBackNavigationFilterTreatsEscapeAsBack(t *testing.T) {
+	back := false
+	filter := backNavigationFilter(&back)
 
-	updated, command := model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	message := filter(nil, tea.KeyMsg{Type: tea.KeyEsc})
 
-	require.True(t, updated.(*backableSelect).back)
-	require.NotNil(t, command)
+	require.True(t, back)
+	require.Equal(t, tea.KeyCtrlC, message.(tea.KeyMsg).Type)
+}
+
+func TestBackNavigationFilterPreservesControlCAsExit(t *testing.T) {
+	back := false
+	filter := backNavigationFilter(&back)
+	original := tea.KeyMsg{Type: tea.KeyCtrlC}
+
+	message := filter(nil, original)
+
+	require.False(t, back)
+	require.Equal(t, original, message)
 }
 
 func TestNormalizeFormErrorTreatsUserAbortAsExit(t *testing.T) {
