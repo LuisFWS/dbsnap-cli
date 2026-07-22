@@ -4,10 +4,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/LuisFWS/dbs/internal/config"
 	"github.com/LuisFWS/dbs/internal/operations"
+	"github.com/LuisFWS/dbs/internal/snapshot"
+	"github.com/LuisFWS/dbs/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -44,14 +48,77 @@ func (runtime *Runtime) runList(requestedProject string) error {
 		}
 	}
 	records = filtered
+	sort.Slice(records, func(left, right int) bool {
+		return records[left].Metadata.CreatedAt.After(records[right].Metadata.CreatedAt)
+	})
+	projectLabel := projectIDValue
+	if projectLabel == "" {
+		projectLabel = "all projects"
+	}
+	fmt.Fprintf(runtime.Out, "%s\n", ui.RenderSectionTitle("Snapshots · "+projectLabel))
 	if len(records) == 0 {
-		fmt.Fprintln(runtime.Out, "No snapshots found")
+		fmt.Fprintln(runtime.Out, "No snapshots found.")
 		return nil
 	}
-	for _, record := range records {
-		fmt.Fprintf(runtime.Out, "%s  %s  %s  %d bytes\n", record.Metadata.CreatedAt.Format("2006-01-02 15:04:05Z"), record.Metadata.Driver, record.Path, record.Metadata.Size)
+	fmt.Fprintf(runtime.Out, "%d %s found\n\n", len(records), pluralize("snapshot", len(records)))
+	for index, record := range records {
+		if index > 0 {
+			fmt.Fprintln(runtime.Out)
+		}
+		printSnapshotRecord(runtime, record)
 	}
 	return nil
+}
+
+func printSnapshotRecord(runtime *Runtime, record snapshot.Record) {
+	name := strings.TrimSuffix(filepath.Base(record.Path), filepath.Ext(record.Path))
+	fmt.Fprintln(runtime.Out, ui.RenderListItem(name))
+	fmt.Fprintln(runtime.Out, ui.RenderField("Created", record.Metadata.CreatedAt.Local().Format("02/01/2006 15:04:05")))
+	fmt.Fprintln(runtime.Out, ui.RenderField("Database", record.Metadata.Database))
+	fmt.Fprintln(runtime.Out, ui.RenderField("Driver", strings.ToUpper(string(record.Metadata.Driver))))
+	if record.Metadata.Profile != "" {
+		fmt.Fprintln(runtime.Out, ui.RenderField("Source", record.Metadata.Profile))
+	}
+	fmt.Fprintln(runtime.Out, ui.RenderField("Size", humanizeBytes(record.Metadata.Size)))
+	fmt.Fprintln(runtime.Out, ui.RenderField("File", abbreviateHome(record.Path)))
+	fmt.Fprintln(runtime.Out, ui.RenderCommandField("Restore", "dbs restore "+shellArgument(record.Path)))
+}
+
+func humanizeBytes(size int64) string {
+	if size < 1024 {
+		return fmt.Sprintf("%d B", size)
+	}
+	value := float64(size)
+	units := []string{"KB", "MB", "GB", "TB"}
+	for _, unit := range units {
+		value /= 1024
+		if value < 1024 || unit == units[len(units)-1] {
+			return fmt.Sprintf("%.1f %s", value, unit)
+		}
+	}
+	return fmt.Sprintf("%d B", size)
+}
+
+func abbreviateHome(path string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return path
+	}
+	if path == home {
+		return "~"
+	}
+	prefix := home + string(filepath.Separator)
+	if strings.HasPrefix(path, prefix) {
+		return "~/" + strings.TrimPrefix(path, prefix)
+	}
+	return path
+}
+
+func pluralize(word string, count int) string {
+	if count == 1 {
+		return word
+	}
+	return word + "s"
 }
 
 func newConfigCommand(runtime *Runtime) *cobra.Command {

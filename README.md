@@ -259,6 +259,11 @@ Interactive actions end with a visually distinct status such as
 `✓ Snapshot created` or `✗ connection unavailable`, making it clear what
 changed before the main menu is shown again.
 
+Snapshot lists use a dedicated result screen with the creation time in the
+local timezone, database, driver, source, human-readable size, abbreviated file
+path, and exact restore command. In interactive mode, DBS waits for Enter before
+returning to the main menu so the result is not visually lost.
+
 ## Command list
 
 | Command | Purpose |

@@ -55,6 +55,18 @@ func TestListFiltersSnapshotsByProject(t *testing.T) {
 
 	require.Contains(t, output.String(), appRecord.Path)
 	require.NotContains(t, output.String(), otherRecord.Path)
+	require.Contains(t, output.String(), "SNAPSHOTS · APP")
+	require.Contains(t, output.String(), "1 snapshot found")
+	require.Contains(t, output.String(), "Created")
+	require.Contains(t, output.String(), "Database")
+	require.Contains(t, output.String(), "app_db")
+	require.Contains(t, output.String(), "10 B")
+	require.Contains(t, output.String(), "$ dbs restore")
+}
+
+func TestHumanizeBytes(t *testing.T) {
+	require.Equal(t, "790 B", humanizeBytes(790))
+	require.Equal(t, "75.4 MB", humanizeBytes(79_085_773))
 }
 
 func saveTestSnapshot(t *testing.T, root, projectIDValue, profile, database string) snapshot.Record {

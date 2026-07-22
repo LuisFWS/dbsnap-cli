@@ -76,6 +76,15 @@ func TestAnnounceDirectCommandQuotesArgumentsForCopying(t *testing.T) {
 	require.Contains(t, output.String(), "$ dbs config set snapshots-dir '/tmp/My Backups'")
 }
 
+func TestPauseInteractiveResultWaitsForEnter(t *testing.T) {
+	output := &bytes.Buffer{}
+	runtime := NewRuntime(strings.NewReader("\n"), output, &bytes.Buffer{})
+
+	require.NoError(t, runtime.pauseInteractiveResult())
+
+	require.Contains(t, output.String(), "Press Enter to return to the menu")
+}
+
 func TestProjectSelectorPlacesCurrentProjectFirst(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

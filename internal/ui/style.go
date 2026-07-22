@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -21,10 +22,11 @@ var (
 	warningStyle  = lipgloss.NewStyle().Bold(true).Foreground(warningColor)
 	summaryStyle  = lipgloss.NewStyle().BorderStyle(lipgloss.NormalBorder()).
 			BorderLeft(true).BorderForeground(primaryColor).PaddingLeft(1)
-	commandStyle = lipgloss.NewStyle().Foreground(accentColor).PaddingLeft(2)
-	successStyle = lipgloss.NewStyle().Bold(true).Foreground(successColor)
-	errorStyle   = lipgloss.NewStyle().Bold(true).Foreground(errorColor)
-	infoStyle    = lipgloss.NewStyle().Bold(true).Foreground(primaryColor)
+	commandStyle       = lipgloss.NewStyle().Foreground(accentColor).PaddingLeft(2)
+	inlineCommandStyle = lipgloss.NewStyle().Foreground(accentColor)
+	successStyle       = lipgloss.NewStyle().Bold(true).Foreground(successColor)
+	errorStyle         = lipgloss.NewStyle().Bold(true).Foreground(errorColor)
+	infoStyle          = lipgloss.NewStyle().Bold(true).Foreground(primaryColor)
 )
 
 func RenderTitle() string {
@@ -55,6 +57,26 @@ func RenderMenuItem(label string, selected, warning bool) string {
 
 func RenderFooter() string {
 	return mutedStyle.Render("↑/↓ navigate  •  enter select  •  q quit")
+}
+
+func RenderSectionTitle(title string) string {
+	return titleStyle.Render(strings.ToUpper(title))
+}
+
+func RenderListItem(title string) string {
+	return selectedStyle.Render("● " + title)
+}
+
+func RenderField(label, value string) string {
+	return mutedStyle.Render(fmt.Sprintf("  %-10s", label)) + value
+}
+
+func RenderCommandField(label, command string) string {
+	return mutedStyle.Render(fmt.Sprintf("  %-10s", label)) + inlineCommandStyle.Render("$ "+command)
+}
+
+func RenderPause() string {
+	return mutedStyle.Render("Press Enter to return to the menu")
 }
 
 func CommandMessage(command string) string {

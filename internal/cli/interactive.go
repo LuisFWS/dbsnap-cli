@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -109,9 +111,11 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 	switch action {
 	case "list":
 		runtime.announceDirectCommand("dbs", "list", "--project", projectIDValue)
-		return runtime.interactiveViewed("Snapshots listed for "+projectIDValue, func() error {
-			return runtime.runList(projectIDValue)
-		})
+		if err := runtime.runList(projectIDValue); err != nil {
+			return err
+		}
+		fmt.Fprintf(runtime.Out, "\n%s\n\n", ui.InfoMessage("Snapshots listed for "+projectIDValue))
+		return runtime.pauseInteractiveResult()
 	case "create":
 		return runtime.interactiveCreateSnapshot(ctx, projectIDValue)
 	case "restore":
@@ -566,6 +570,19 @@ func (runtime *Runtime) interactiveViewed(message string, operation func() error
 		return err
 	}
 	fmt.Fprintf(runtime.Out, "\n%s\n\n", ui.InfoMessage(message))
+	return nil
+}
+
+func (runtime *Runtime) pauseInteractiveResult() error {
+	fmt.Fprint(runtime.Out, ui.RenderPause())
+	if runtime.reader == nil {
+		runtime.reader = bufio.NewReader(runtime.In)
+	}
+	_, err := runtime.reader.ReadString('\n')
+	fmt.Fprintln(runtime.Out)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return errors.New("could not wait for the menu confirmation")
+	}
 	return nil
 }
 

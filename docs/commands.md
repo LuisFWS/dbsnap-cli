@@ -127,6 +127,11 @@ Lists snapshot time, driver, path, and size for the current project. Pass
 `--project` to select another configured project. Outside a project and without
 the flag, it lists the global snapshot store.
 
+Each snapshot is displayed as a separate block with its database, source,
+human-readable size, abbreviated path, and exact restore command. Dates are
+shown in the computer's local timezone. The interactive menu pauses after the
+list until Enter is pressed; the direct command exits normally after printing.
+
 ## `dbs delete`
 
 ```bash
