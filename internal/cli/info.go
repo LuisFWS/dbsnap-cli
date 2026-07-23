@@ -83,11 +83,14 @@ func printSnapshotRecord(runtime *Runtime, record snapshot.Record) {
 	name := strings.TrimSuffix(filepath.Base(record.Path), filepath.Ext(record.Path))
 	fmt.Fprintln(runtime.Out, ui.RenderListItem(name))
 	fmt.Fprintln(runtime.Out, ui.RenderField("Created", record.Metadata.CreatedAt.Local().Format("02/01/2006 15:04:05")))
+	if record.Metadata.Project != "" {
+		fmt.Fprintln(runtime.Out, ui.RenderField("Project", record.Metadata.Project))
+	}
+	if record.Metadata.Profile != "" {
+		fmt.Fprintln(runtime.Out, ui.RenderField("Connection", record.Metadata.Profile))
+	}
 	fmt.Fprintln(runtime.Out, ui.RenderField("Database", record.Metadata.Database))
 	fmt.Fprintln(runtime.Out, ui.RenderField("Driver", strings.ToUpper(string(record.Metadata.Driver))))
-	if record.Metadata.Profile != "" {
-		fmt.Fprintln(runtime.Out, ui.RenderField("Source", record.Metadata.Profile))
-	}
 	fmt.Fprintln(runtime.Out, ui.RenderField("Size", humanizeBytes(record.Metadata.Size)))
 	fmt.Fprintln(runtime.Out, ui.RenderField("File", abbreviateHome(record.Path)))
 	fmt.Fprintln(runtime.Out, ui.RenderCommandField("Restore", "dbs restore "+shellArgument(record.Path)))

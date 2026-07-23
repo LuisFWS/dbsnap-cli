@@ -112,11 +112,11 @@ func RenderListItem(title string) string {
 }
 
 func RenderField(label, value string) string {
-	return mutedStyle.Render(fmt.Sprintf("  %-10s", label)) + value
+	return mutedStyle.Render(fmt.Sprintf("  %-12s", label)) + value
 }
 
 func RenderCommandField(label, command string) string {
-	return mutedStyle.Render(fmt.Sprintf("  %-10s", label)) + inlineCommandStyle.Render("$ "+command)
+	return mutedStyle.Render(fmt.Sprintf("  %-12s", label)) + inlineCommandStyle.Render("$ "+command)
 }
 
 func CommandMessage(command string) string {

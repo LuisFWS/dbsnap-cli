@@ -58,6 +58,9 @@ func TestListFiltersSnapshotsByProject(t *testing.T) {
 	require.Contains(t, output.String(), "SNAPSHOTS · APP")
 	require.Contains(t, output.String(), "1 snapshot found")
 	require.Contains(t, output.String(), "Created")
+	require.Contains(t, output.String(), "Project")
+	require.Contains(t, output.String(), "Connection")
+	require.Contains(t, output.String(), "production")
 	require.Contains(t, output.String(), "Database")
 	require.Contains(t, output.String(), "app_db")
 	require.Contains(t, output.String(), "10 B")
@@ -79,6 +82,21 @@ func TestSortSnapshotsNewestFirst(t *testing.T) {
 	sortSnapshotsNewestFirst(records)
 
 	require.Equal(t, []string{"new.sql", "middle.sql", "old.sql"}, []string{records[0].Path, records[1].Path, records[2].Path})
+}
+
+func TestSnapshotChoiceLabelIdentifiesProjectConnectionAndDatabase(t *testing.T) {
+	createdAt := time.Date(2026, 7, 22, 23, 54, 0, 0, time.UTC)
+	record := snapshot.Record{Metadata: snapshot.Metadata{
+		Project:   "crm-basic",
+		Profile:   "production",
+		Database:  "crm_basic",
+		CreatedAt: createdAt,
+	}}
+
+	require.Equal(t,
+		"crm-basic · production · crm_basic · "+createdAt.Local().Format("02/01 15:04"),
+		snapshotChoiceLabel(record),
+	)
 }
 
 func saveTestSnapshot(t *testing.T, root, projectIDValue, profile, database string) snapshot.Record {

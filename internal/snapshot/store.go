@@ -54,7 +54,7 @@ func (store Store) Save(file string, metadata Metadata) (Record, error) {
 	if metadata.Driver == connection.DriverPostgres {
 		extension = ".dump"
 	}
-	base := metadata.CreatedAt.Format("20060102-150405") + "-" + safeSegment(metadata.Database)
+	base := snapshotBaseName(metadata)
 	destination, err := availablePath(directory, base, extension)
 	if err != nil {
 		return Record{}, err
@@ -169,6 +169,23 @@ func writeMetadata(path string, metadata Metadata) error {
 		return errors.New("could not finalize snapshot metadata")
 	}
 	return nil
+}
+
+func snapshotBaseName(metadata Metadata) string {
+	project := metadata.Project
+	if strings.TrimSpace(project) == "" {
+		project = "unassigned"
+	}
+	profile := metadata.Profile
+	if strings.TrimSpace(profile) == "" {
+		profile = "unknown"
+	}
+	return strings.Join([]string{
+		metadata.CreatedAt.Format("20060102-150405"),
+		safeSegment(project),
+		safeSegment(profile),
+		safeSegment(metadata.Database),
+	}, "--")
 }
 
 func availablePath(directory, base, extension string) (string, error) {

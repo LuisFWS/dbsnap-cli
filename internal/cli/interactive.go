@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"unicode"
 
 	"github.com/LuisFWS/dbs/internal/config"
+	"github.com/LuisFWS/dbs/internal/snapshot"
 	"github.com/LuisFWS/dbs/internal/ui"
 )
 
@@ -485,8 +485,7 @@ func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue s
 		if record.Metadata.Project != projectIDValue {
 			continue
 		}
-		label := fmt.Sprintf("%s — %s — %s", filepath.Base(record.Path), record.Metadata.Driver, record.Metadata.CreatedAt.Format("2006-01-02 15:04"))
-		choices = append(choices, ui.Choice{Label: label, Value: record.Path})
+		choices = append(choices, ui.Choice{Label: snapshotChoiceLabel(record), Value: record.Path})
 	}
 	if len(choices) == 0 {
 		return fmt.Errorf("project %q has no snapshots to restore", projectIDValue)
@@ -575,8 +574,7 @@ func (runtime *Runtime) interactiveDeleteSnapshot(projectIDValue string) error {
 		if record.Metadata.Project != projectIDValue {
 			continue
 		}
-		label := fmt.Sprintf("%s — %s — %s", filepath.Base(record.Path), record.Metadata.Driver, record.Metadata.CreatedAt.Format("2006-01-02 15:04"))
-		choices = append(choices, ui.Choice{Label: label, Value: record.Path})
+		choices = append(choices, ui.Choice{Label: snapshotChoiceLabel(record), Value: record.Path})
 	}
 	if len(choices) == 0 {
 		return fmt.Errorf("project %q has no snapshots to delete", projectIDValue)
@@ -593,6 +591,23 @@ func (runtime *Runtime) interactiveDeleteSnapshot(projectIDValue string) error {
 	return runtime.interactiveChanged("Snapshot moved to Trash", func() error {
 		return runtime.runDelete(path, projectIDValue, false)
 	}, interactiveNextStepOptions{RepeatLabel: "Delete another snapshot", PreviousLabel: "Back to snapshots"})
+}
+
+func snapshotChoiceLabel(record snapshot.Record) string {
+	project := record.Metadata.Project
+	if project == "" {
+		project = "unassigned"
+	}
+	profile := record.Metadata.Profile
+	if profile == "" {
+		profile = "unknown"
+	}
+	return fmt.Sprintf("%s · %s · %s · %s",
+		project,
+		profile,
+		record.Metadata.Database,
+		record.Metadata.CreatedAt.Local().Format("02/01 15:04"),
+	)
 }
 
 func (runtime *Runtime) chooseProject(title string, allowCreate bool) (string, bool, error) {

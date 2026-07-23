@@ -161,9 +161,12 @@ the flag, it lists the global snapshot store.
 
 Each snapshot is displayed as a separate block with its database, source,
 human-readable size, abbreviated path, and exact restore command. Dates are
-shown in the computer's local timezone. After an interactive list or completed
-operation, the user can choose `Back to main menu` or `Exit DBS`; the direct
-command exits normally after printing.
+shown in the computer's local timezone. Filenames include timestamp, project,
+source connection, and database, separated by `--`; local snapshots use
+`local` as their source connection. After an interactive list or completed
+operation, the user can repeat the action, return to the previous submenu,
+return to the main menu, or exit; the direct command exits normally after
+printing.
 
 Snapshot lists and snapshot selectors used by restore or delete are ordered
 from newest to oldest.

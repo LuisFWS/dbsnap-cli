@@ -20,10 +20,11 @@ func TestSnapshotMetadataContainsChecksumNotPassword(t *testing.T) {
 
 	record, err := store.Save(source, Metadata{
 		Driver: connection.DriverPostgres, Host: "db…host", Database: "app",
-		Profile: "production", ClientVersion: "pg_dump 17",
+		Project: "my-app", Profile: "production", ClientVersion: "pg_dump 17",
 	})
 
 	require.NoError(t, err)
+	require.Equal(t, "20260722-123000--my-app--production--app.dump", filepath.Base(record.Path))
 	require.Len(t, record.Metadata.Checksum, 64)
 	require.Equal(t, int64(len("fixture dump")), record.Metadata.Size)
 	data, err := os.ReadFile(record.MetadataPath)

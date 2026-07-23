@@ -349,9 +349,13 @@ Snapshots default to `~/BACKUPS_DB`, or the effective `snapshots_dir`.
 They are grouped by project or profile and named approximately:
 
 ```text
-<YYYYMMDD-HHMMSS>-<database>.dump  # PostgreSQL custom format
-<YYYYMMDD-HHMMSS>-<database>.sql   # MySQL/MariaDB SQL
+<YYYYMMDD-HHMMSS>--<project>--<connection>--<database>.dump
+<YYYYMMDD-HHMMSS>--<project>--<connection>--<database>.sql
 ```
+
+Local snapshots use `local` as the connection name. The explicit separators
+make the project, source connection, and database identifiable from the
+filename alone.
 
 Each snapshot has an adjacent `.meta.json` file containing non-secret metadata,
 size, client version, and SHA-256 checksum. DBS validates the checksum again
