@@ -255,7 +255,9 @@ dbs config set local-driver-var <environment-variable>
 - `postgres-tools-mode` selects automatic host/Docker fallback, Docker only, or
   host only.
 - `postgres-docker-image` configures the image pattern. `{major}` is replaced
-  with the PostgreSQL major required for the dump or archive.
+  with the PostgreSQL major required for the dump or archive. Use only trusted
+  images because the container receives the database password and snapshot
+  directory access.
 - `postgres-bin-dirs` stores prioritized complete PostgreSQL client
   directories. Separate multiple directories with `:` on macOS/Linux or `;`
   on Windows.
@@ -287,12 +289,16 @@ Checks:
 The diagnostic does not connect to configured databases. During an explicitly
 requested PostgreSQL snapshot or restore, DBS performs a read-only version
 preflight and prints the selected host toolchain or Docker image. Restore uses
-the archive's `pg_dump` major even when the local destination is older.
+the archive's recorded `pg_dump` major even when the local destination is
+older. A legacy snapshot without version metadata warns and uses the newest
+available client, with PostgreSQL 18 as the Docker baseline.
 
 Before a local restore, DBS creates a `local-before-restore` safety snapshot.
-If the requested restore fails after database recreation, DBS automatically
-recreates the local database from that safety snapshot. The safety snapshot is
-preserved for manual recovery and later cleanup.
+That snapshot uses tools matching the destination server, independently from
+the tools selected for the requested archive. If the requested restore fails
+after database recreation, DBS automatically recreates the local database from
+the safety snapshot. The safety snapshot is preserved for manual recovery and
+later cleanup.
 
 ## `dbs completion`
 

@@ -76,10 +76,12 @@ func TestLocalRestoreRecreatesDatabaseOnlyAfterConfirmation(t *testing.T) {
 
 func TestLocalRestoreRecoversSafetyBackupAfterFailure(t *testing.T) {
 	record := savedRecord(t)
-	client := &fakeClient{restoreErrors: []error{errors.New("restore failed"), nil}}
+	restoreClient := &fakeClient{restoreErrors: []error{errors.New("restore failed")}}
+	safetyClient := &fakeClient{}
 	created := snapshot.Record{}
 	engine := Engine{
-		Clients: fakeFactory(client), Store: snapshot.Store{Root: t.TempDir()},
+		RestoreClients: fakeFactory(restoreClient), SafetyClients: fakeFactory(safetyClient),
+		Store:          snapshot.Store{Root: t.TempDir()},
 		SafetyMetadata: snapshot.Metadata{Project: "app", Profile: "local-before-restore"},
 		OnSafetyBackup: func(record snapshot.Record) { created = record },
 	}
@@ -90,7 +92,9 @@ func TestLocalRestoreRecoversSafetyBackupAfterFailure(t *testing.T) {
 	require.ErrorContains(t, err, "previous local database was recovered automatically")
 	require.NotEmpty(t, created.Path)
 	require.FileExists(t, created.Path)
-	require.Equal(t, created.Path, client.restorePaths[1])
+	require.Equal(t, 1, restoreClient.restoreCalls)
+	require.Equal(t, 1, safetyClient.dumpCalls)
+	require.Equal(t, created.Path, safetyClient.restorePaths[0])
 }
 
 func savedRecord(t *testing.T) snapshot.Record {

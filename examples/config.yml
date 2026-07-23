@@ -1,13 +1,17 @@
 storage:
-  snapshots_dir: ~/DatabaseBackups
+  snapshots_dir: ~/BACKUPS_DB
 
-connections:
-  app-production:
-    url: op://Private/App Production/database_url
+clients:
+  postgres:
+    mode: auto
+    docker_image: "postgres:{major}-alpine"
 
 projects:
   app:
     directory: ~/Projects/app
     default_source: app-production
+    connections:
+      app-production:
+        url: "op://Private/App Production/database_url"
     local:
       resolver: auto

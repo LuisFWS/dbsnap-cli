@@ -84,6 +84,12 @@ directories define priority when more than one installation has the required
 major version. DBS does not modify `PATH`. Docker images may be pulled by Docker
 on first use when the required image is not available locally.
 
+Use only images you trust. A PostgreSQL container receives the database
+password through its environment and access to the snapshot directory. Restore
+mounts that directory read-only; dump operations require write access. In a
+Docker-only environment, DBS uses PostgreSQL 18 for the initial read-only server
+version probe, then selects the exact required major for the dump or restore.
+
 ### Project `connections`
 
 Connections belong to a project. Each connection map key is a profile name

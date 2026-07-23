@@ -17,6 +17,7 @@ import (
 )
 
 const defaultPostgresDockerImage = "postgres:{major}-alpine"
+const defaultPostgresProbeMajor = 18
 
 type postgresPreparation struct {
 	Factory operations.ClientFactory
@@ -33,7 +34,7 @@ func (runtime *Runtime) preparePostgresDump(ctx context.Context, effective confi
 		return postgresPreparation{}, err
 	}
 	toolchains, discoveryErr := database.DiscoverPostgresToolchains(ctx, settings.BinDirs)
-	server, err := queryPostgresServer(ctx, value, settings, mode, toolchains, discoveryErr, 18)
+	server, err := queryPostgresServer(ctx, value, settings, mode, toolchains, discoveryErr, defaultPostgresProbeMajor)
 	if err != nil {
 		return postgresPreparation{}, err
 	}
@@ -50,24 +51,40 @@ func (runtime *Runtime) preparePostgresRestore(ctx context.Context, effective co
 	restoreMajor := snapshotPostgresMajor(record)
 	queryMajor := restoreMajor
 	if queryMajor == 0 {
-		queryMajor = 18
+		queryMajor = defaultPostgresProbeMajor
 	}
 	server, err := queryPostgresServer(ctx, value, settings, mode, toolchains, discoveryErr, queryMajor)
 	if err != nil {
 		return postgresPreparation{}, err
 	}
 	if restoreMajor == 0 {
-		restoreMajor = server.Major
+		restoreMajor = legacyPostgresRestoreMajor(toolchains, server.Major, mode)
 	}
 	prepared, err := runtime.preparePostgresMajor(ctx, settings, mode, toolchains, discoveryErr, server, restoreMajor, "psql/pg_restore")
 	if err != nil {
 		return postgresPreparation{}, err
 	}
+	return prepared, nil
+}
+
+func legacyPostgresRestoreMajor(toolchains []database.PostgresToolchain, serverMajor int, mode string) int {
+	major := serverMajor
+	for _, toolchain := range toolchains {
+		if toolchain.Major > major {
+			major = toolchain.Major
+		}
+	}
+	if mode != "host" && major < defaultPostgresProbeMajor {
+		return defaultPostgresProbeMajor
+	}
+	return major
+}
+
+func (runtime *Runtime) printLocalPostgresCompatibilityWarning(record snapshot.Record, server database.PostgresServerVersion) {
 	if sourceMajor, ok := database.ParsePostgresMajor(record.Metadata.ServerVersion); ok && sourceMajor > server.Major {
 		fmt.Fprintf(runtime.Out, "  compatibility warning: snapshot source is PostgreSQL %d; destination is PostgreSQL %d\n", sourceMajor, server.Major)
 		fmt.Fprintln(runtime.Out, "  restore will continue with automatic local backup and recovery on failure")
 	}
-	return prepared, nil
 }
 
 func (runtime *Runtime) preparePostgresMajor(

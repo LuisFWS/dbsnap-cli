@@ -63,10 +63,16 @@ func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, 
 		if err != nil {
 			return err
 		}
+		safetyPrepared, err := runtime.preparePostgresDump(ctx, env.effective, local)
+		if err != nil {
+			return err
+		}
 		engine.DumpClients = dumpPrepared.Factory
 		engine.RestoreClients = restorePrepared.Factory
+		engine.SafetyClients = safetyPrepared.Factory
 		setPostgresSnapshotMetadata(&engine.Metadata, dumpPrepared)
-		setPostgresSafetyMetadata(&engine.SafetyMetadata, restorePrepared)
+		setPostgresSafetyMetadata(&engine.SafetyMetadata, safetyPrepared)
+		runtime.printLocalPostgresCompatibilityWarning(snapshot.Record{Metadata: sourceMetadata}, restorePrepared.Server)
 	} else {
 		engine.Metadata.ClientVersion = database.DumpClientVersion(ctx, source.Driver)
 	}

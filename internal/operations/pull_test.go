@@ -14,6 +14,7 @@ import (
 
 type fakeClient struct {
 	dumpErr        error
+	dumpCalls      int
 	restoreCalls   int
 	restoreOptions []database.RestoreOptions
 	restoreErrors  []error
@@ -21,6 +22,7 @@ type fakeClient struct {
 }
 
 func (client *fakeClient) Dump(_ context.Context, _ connection.Connection, file string) error {
+	client.dumpCalls++
 	if client.dumpErr != nil {
 		return client.dumpErr
 	}
@@ -82,9 +84,12 @@ func TestPullCanUseDifferentPostgresToolchainsForDumpAndRestore(t *testing.T) {
 }
 
 func TestPullRecoversPreviousLocalDatabaseWhenRestoreFails(t *testing.T) {
-	client := &fakeClient{restoreErrors: []error{errors.New("incompatible SQL"), nil}}
+	dumpClient := &fakeClient{}
+	restoreClient := &fakeClient{restoreErrors: []error{errors.New("incompatible SQL")}}
+	safetyClient := &fakeClient{}
 	engine := Engine{
-		Clients: fakeFactory(client), Store: snapshot.Store{Root: t.TempDir()},
+		DumpClients: fakeFactory(dumpClient), RestoreClients: fakeFactory(restoreClient), SafetyClients: fakeFactory(safetyClient),
+		Store:          snapshot.Store{Root: t.TempDir()},
 		Metadata:       snapshot.Metadata{Project: "app", Profile: "production"},
 		SafetyMetadata: snapshot.Metadata{Project: "app", Profile: "local-before-restore"},
 	}
@@ -93,6 +98,8 @@ func TestPullRecoversPreviousLocalDatabaseWhenRestoreFails(t *testing.T) {
 	_, err := engine.Pull(context.Background(), value, value, Policy{AssumeYes: true})
 
 	require.ErrorContains(t, err, "previous local database was recovered automatically")
-	require.Len(t, client.restorePaths, 2)
-	require.Contains(t, client.restorePaths[1], "local-before-restore")
+	require.Equal(t, 1, restoreClient.restoreCalls)
+	require.Equal(t, 1, safetyClient.dumpCalls)
+	require.Equal(t, 1, safetyClient.restoreCalls)
+	require.Contains(t, safetyClient.restorePaths[0], "local-before-restore")
 }

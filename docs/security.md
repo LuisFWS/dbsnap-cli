@@ -2,11 +2,18 @@
 
 - Remote snapshots are read-only operations.
 - PostgreSQL operations run `SHOW server_version_num` as a read-only preflight.
-  Dumps use the source server major; restores use the archive creator major.
-  Tools can run from a complete host installation or an ephemeral Docker image.
+  Dumps use the source server major; restores with version metadata use the
+  archive creator major. Legacy snapshots without that metadata warn and use
+  the newest available client, with PostgreSQL 18 as the Docker baseline. Tools
+  can run from a complete host installation or an ephemeral Docker image.
+- Use only trusted Docker images. The container receives `PGPASSWORD` through
+  its environment and access to the relevant snapshot directory. Restore mounts
+  are read-only; dump operations require write access. A custom image can read
+  those values while it runs.
 - Restoring a newer PostgreSQL snapshot into an older local server displays a
-  compatibility warning. DBS first snapshots the current local database and
-  automatically restores it if the requested restore fails.
+  compatibility warning. DBS first snapshots the current local database with
+  tools matching that local server and automatically restores it with the same
+  toolchain if the requested restore fails.
 - Local restores require confirmation unless `--yes` is supplied.
 - Local PostgreSQL restore force-closes connections to the exact detected
   database, drops and recreates that database, and restores without `--clean`.
@@ -26,9 +33,13 @@
   of permanently removing them.
 - Database clients are invoked with executable and argument arrays, never a
   shell command string.
-- Passwords are passed only through the child process environment.
-- Connection URLs, passwords, tokens, and resolved 1Password values are not
-  written to logs or snapshot metadata.
+- Passwords are passed only through the child process environment. DBS does not
+  place them in command arguments, but a selected database client or Docker
+  image necessarily receives them.
+- DBS does not intentionally write connection URLs, passwords, tokens, or
+  resolved 1Password values to its output or snapshot metadata. Output produced
+  by the selected database client is forwarded to the terminal; a malicious or
+  misconfigured client or image can disclose data it receives.
 - `dbs connections add` and `edit` read the connection value without terminal
   echo and do not require it as a command-line argument.
 - `.dbsync.yml` is strictly validated because it is intended for version

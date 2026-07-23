@@ -23,6 +23,7 @@ type Engine struct {
 	Clients        ClientFactory
 	DumpClients    ClientFactory
 	RestoreClients ClientFactory
+	SafetyClients  ClientFactory
 	Store          snapshot.Store
 	Metadata       snapshot.Metadata
 	SafetyMetadata snapshot.Metadata
@@ -48,14 +49,18 @@ func (engine Engine) Pull(ctx context.Context, source, local connection.Connecti
 	if err != nil {
 		return record, err
 	}
-	safety, err := engine.createSafetySnapshot(ctx, local, client)
+	safetyClient, err := engine.safetyClient(local.Driver)
+	if err != nil {
+		return record, err
+	}
+	safety, err := engine.createSafetySnapshot(ctx, local, safetyClient)
 	if err != nil {
 		return record, fmt.Errorf("local database was not changed because its safety backup failed: %w", err)
 	}
 	if err := client.Restore(ctx, local, record.Path, database.RestoreOptions{
 		RecreateDatabase: true, SourceServerVersion: record.Metadata.ServerVersion,
 	}); err != nil {
-		return record, engine.recoverLocal(ctx, client, local, safety, err)
+		return record, engine.recoverLocal(ctx, safetyClient, local, safety, err)
 	}
 	return record, nil
 }
@@ -153,6 +158,13 @@ func (engine Engine) restoreClient(driver connection.Driver) (database.Client, e
 		return nil, errors.New("database client factory is required")
 	}
 	return clients(driver)
+}
+
+func (engine Engine) safetyClient(driver connection.Driver) (database.Client, error) {
+	if engine.SafetyClients != nil {
+		return engine.SafetyClients(driver)
+	}
+	return engine.restoreClient(driver)
 }
 
 func confirmLocal(policy Policy, message string) (bool, error) {

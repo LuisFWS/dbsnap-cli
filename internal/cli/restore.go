@@ -33,13 +33,7 @@ func newRestoreCommand(runtime *Runtime) *cobra.Command {
 
 func setPostgresSafetyMetadata(metadata *snapshot.Metadata, prepared postgresPreparation) {
 	metadata.Profile = "local-before-restore"
-	metadata.ClientVersion = prepared.Tools.Version
-	metadata.ClientPath = prepared.Tools.PgDump
-	if prepared.Mode == "docker" {
-		metadata.ClientPath = "docker:" + prepared.Image + "/pg_dump"
-	}
-	metadata.ServerVersion = prepared.Server.Number
-	metadata.DumpFormat = "custom"
+	setPostgresSnapshotMetadata(metadata, prepared)
 }
 
 func (runtime *Runtime) runRestore(ctx context.Context, value, toProfile, requestedProject string, assumeYes, deleteAfterRestore bool) error {
@@ -86,7 +80,15 @@ func (runtime *Runtime) runRestore(ctx context.Context, value, toProfile, reques
 			fmt.Fprintln(runtime.Out, "Warning: this legacy snapshot does not record its source PostgreSQL version; destination downgrade safety cannot be verified")
 		}
 		engine.RestoreClients = prepared.Factory
-		setPostgresSafetyMetadata(&engine.SafetyMetadata, prepared)
+		if !remote {
+			safetyPrepared, err := runtime.preparePostgresDump(ctx, env.effective, destinationConnection)
+			if err != nil {
+				return err
+			}
+			engine.SafetyClients = safetyPrepared.Factory
+			setPostgresSafetyMetadata(&engine.SafetyMetadata, safetyPrepared)
+			runtime.printLocalPostgresCompatibilityWarning(record, prepared.Server)
+		}
 	}
 	if err := engine.Restore(ctx, path, destinationConnection, operations.RestoreOptions{Remote: remote, ToProfile: toProfile}, runtime.policy(assumeYes)); err != nil {
 		return err

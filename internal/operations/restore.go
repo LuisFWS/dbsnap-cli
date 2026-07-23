@@ -62,14 +62,18 @@ func (engine Engine) Restore(ctx context.Context, path string, destination conne
 			RecreateDatabase: false, SourceServerVersion: record.Metadata.ServerVersion,
 		})
 	}
-	safety, err := engine.createSafetySnapshot(ctx, destination, client)
+	safetyClient, err := engine.safetyClient(destination.Driver)
+	if err != nil {
+		return err
+	}
+	safety, err := engine.createSafetySnapshot(ctx, destination, safetyClient)
 	if err != nil {
 		return fmt.Errorf("local database was not changed because its safety backup failed: %w", err)
 	}
 	if err := client.Restore(ctx, destination, record.Path, database.RestoreOptions{
 		RecreateDatabase: !options.Remote, SourceServerVersion: record.Metadata.ServerVersion,
 	}); err != nil {
-		return engine.recoverLocal(ctx, client, destination, safety, err)
+		return engine.recoverLocal(ctx, safetyClient, destination, safety, err)
 	}
 	return nil
 }

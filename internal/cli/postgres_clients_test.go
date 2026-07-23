@@ -10,6 +10,7 @@ import (
 
 	"github.com/LuisFWS/dbs/internal/config"
 	"github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/database"
 	"github.com/LuisFWS/dbs/internal/snapshot"
 	"github.com/stretchr/testify/require"
 )
@@ -62,7 +63,7 @@ func TestPreparePostgresRestoreUsesDumpMajorAgainstOlderDestination(t *testing.T
 	require.Equal(t, 17, prepared.Server.Major)
 	require.Equal(t, 18, prepared.Tools.Major)
 	require.Equal(t, filepath.Join(version18, "pg_restore"), prepared.Tools.PgRestore)
-	require.Contains(t, output.String(), "compatibility warning")
+	require.NotContains(t, output.String(), "automatic local backup")
 	require.NotContains(t, output.String(), "blocked")
 }
 
@@ -73,6 +74,23 @@ func TestPostgresToolsModeAndDockerImage(t *testing.T) {
 	require.Equal(t, "postgres:18-alpine", postgresDockerImage("", 18))
 	require.Equal(t, "postgres:{major}-alpine", postgresDockerImagePattern(""))
 	require.Equal(t, "custom/postgres:17", postgresDockerImage("custom/postgres:{major}", 17))
+}
+
+func TestLegacyPostgresRestoreUsesNewestAvailableClient(t *testing.T) {
+	toolchains := []database.PostgresToolchain{{Major: 17}, {Major: 18}}
+
+	require.Equal(t, 18, legacyPostgresRestoreMajor(toolchains, 17, "auto"))
+	require.Equal(t, 17, legacyPostgresRestoreMajor([]database.PostgresToolchain{{Major: 17}}, 16, "host"))
+	require.Equal(t, 18, legacyPostgresRestoreMajor(nil, 17, "docker"))
+}
+
+func TestLocalRestorePrintsRecoveryPromiseForDowngrade(t *testing.T) {
+	output := &bytes.Buffer{}
+	runtime := NewRuntime(strings.NewReader(""), output, &bytes.Buffer{})
+	record := snapshot.Record{Metadata: snapshot.Metadata{ServerVersion: "18.3"}}
+
+	runtime.printLocalPostgresCompatibilityWarning(record, database.PostgresServerVersion{Major: 17})
+	require.Contains(t, output.String(), "automatic local backup and recovery")
 }
 
 func TestPreparePostgresRestoreFallsBackToDockerImage(t *testing.T) {

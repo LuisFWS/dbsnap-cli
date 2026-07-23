@@ -116,7 +116,11 @@ func dockerPostgresArgs(image, tool string, args, environment []string) ([]strin
 		return nil, err
 	}
 	if bindDirectory != "" {
-		dockerArgs = append(dockerArgs, "--volume", bindDirectory+":/backups")
+		mount := bindDirectory + ":/backups"
+		if tool == "pg_restore" {
+			mount += ":ro"
+		}
+		dockerArgs = append(dockerArgs, "--volume", mount)
 	}
 	dockerArgs = append(dockerArgs, image, tool)
 	return append(dockerArgs, transformed...), nil

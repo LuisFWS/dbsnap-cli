@@ -1,8 +1,9 @@
 # DBS
 
 DBS is a macOS-first CLI for safe PostgreSQL and MySQL/MariaDB snapshots and
-remote-to-local synchronization. It uses the native database clients and ships
-as a single Go binary.
+remote-to-local synchronization. It uses native database clients when
+available, with an optional Docker fallback for PostgreSQL, and ships as a
+single Go binary.
 
 DBS does not implement a backup format. It orchestrates `pg_dump`,
 `pg_restore`, `mariadb-dump`, `mysqldump`, `mariadb`, and `mysql` using argument
@@ -19,8 +20,9 @@ arrays instead of shell commands.
 - MySQL/MariaDB: `mariadb-dump` or `mysqldump`, plus `mariadb` or `mysql`.
 - Optional: 1Password CLI (`op`) when a profile uses an `op://` reference.
 
-DBS never installs database clients or the 1Password CLI automatically. Run
-`dbs doctor` after installing the required tools.
+DBS never installs host database clients or the 1Password CLI automatically.
+In `auto` or `docker` mode, Docker may pull the configured PostgreSQL image on
+first use. Run `dbs doctor` after installing the required tools.
 
 ## Installation
 
@@ -371,13 +373,16 @@ SHA-256 checksum. DBS validates the checksum again before restore.
 
 - Remote snapshots are read-only.
 - Before PostgreSQL dump or restore, DBS reads the server version. Dumps use a
-  client matching the source server; restores use a client matching the tool
-  that created the archive. A missing host toolchain falls back to
+  client matching the source server; restores with version metadata use a
+  client matching the tool that created the archive. Legacy snapshots without
+  that metadata warn and use the newest available client, with PostgreSQL 18 as
+  the Docker baseline. A missing host toolchain falls back to
   `postgres:<major>-alpine` when Docker is available.
 - A PostgreSQL restore from a newer source into an older local server shows a
   compatibility warning but can proceed. Before replacing the local database,
-  DBS creates a safety snapshot. A failed restore automatically recreates the
-  previous local database from that snapshot.
+  DBS creates a safety snapshot with tools matching the local server. A failed
+  restore automatically recreates the previous local database with the tools
+  matching that safety snapshot.
 - Local restores require confirmation unless `--yes` is used.
 - MySQL/MariaDB restores drop and recreate the destination database before
   importing the validated snapshot.
@@ -388,8 +393,12 @@ SHA-256 checksum. DBS validates the checksum again before restore.
   error, and run in a single transaction to prevent partial application.
 - Remote restores cannot bypass reinforced confirmation.
 - Passwords are passed only through the child process environment.
-- Full URLs, passwords, tokens, and resolved 1Password values are not logged or
-  stored in metadata.
+- Docker containers receive the database password through their environment
+  and access to the relevant snapshot directory. Use only trusted PostgreSQL
+  images; restore mounts are read-only.
+- DBS does not intentionally print or store full URLs, passwords, tokens, or
+  resolved 1Password values. Database-client output is shown to the user, so
+  only trusted host clients and Docker images should be used.
 
 Read the full [security model](docs/security.md) before using remote restore.
 

@@ -19,7 +19,7 @@ func TestDockerPostgresArgsMapsLocalHostAndSnapshot(t *testing.T) {
 	require.Contains(t, args, "--env")
 	require.Contains(t, args, "PGPASSWORD")
 	require.NotContains(t, args, "PGPASSWORD=secret")
-	require.Contains(t, args, "/tmp/backups:/backups")
+	require.Contains(t, args, "/tmp/backups:/backups:ro")
 	require.Contains(t, args, "--host=host.docker.internal")
 	require.Contains(t, args, "/backups/app.dump")
 }
@@ -32,6 +32,8 @@ func TestDockerPostgresArgsMapsDumpDestination(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, args, "--host=host.docker.internal")
 	require.Contains(t, args, "--file=/backups/app.dump")
+	require.Contains(t, args, "/tmp/backups:/backups")
+	require.NotContains(t, args, "/tmp/backups:/backups:ro")
 }
 
 func TestInspectAndQueryDockerPostgres(t *testing.T) {
