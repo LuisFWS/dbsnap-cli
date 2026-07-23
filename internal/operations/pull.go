@@ -3,6 +3,7 @@ package operations
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 
 	"github.com/LuisFWS/dbs/internal/connection"
@@ -24,6 +25,8 @@ type Engine struct {
 	RestoreClients ClientFactory
 	Store          snapshot.Store
 	Metadata       snapshot.Metadata
+	SafetyMetadata snapshot.Metadata
+	OnSafetyBackup func(snapshot.Record)
 }
 
 func (engine Engine) Pull(ctx context.Context, source, local connection.Connection, policy Policy) (snapshot.Record, error) {
@@ -34,7 +37,7 @@ func (engine Engine) Pull(ctx context.Context, source, local connection.Connecti
 	if err != nil {
 		return snapshot.Record{}, err
 	}
-	confirmed, err := confirmLocal(policy, "Stop local app/workers, then drop and recreate the detected database and restore this snapshot?")
+	confirmed, err := confirmLocal(policy, "Create a safety backup, then stop local app/workers, recreate the detected database, and restore this snapshot?")
 	if err != nil {
 		return record, err
 	}
@@ -45,10 +48,14 @@ func (engine Engine) Pull(ctx context.Context, source, local connection.Connecti
 	if err != nil {
 		return record, err
 	}
+	safety, err := engine.createSafetySnapshot(ctx, local, client)
+	if err != nil {
+		return record, fmt.Errorf("local database was not changed because its safety backup failed: %w", err)
+	}
 	if err := client.Restore(ctx, local, record.Path, database.RestoreOptions{
 		RecreateDatabase: true, SourceServerVersion: record.Metadata.ServerVersion,
 	}); err != nil {
-		return record, err
+		return record, engine.recoverLocal(ctx, client, local, safety, err)
 	}
 	return record, nil
 }
@@ -70,6 +77,10 @@ func (engine Engine) createSnapshot(ctx context.Context, source connection.Conne
 	if err != nil {
 		return snapshot.Record{}, err
 	}
+	return engine.createSnapshotWithClient(ctx, source, client, engine.Metadata)
+}
+
+func (engine Engine) createSnapshotWithClient(ctx context.Context, source connection.Connection, client database.Client, metadata snapshot.Metadata) (snapshot.Record, error) {
 	if engine.Store.Root == "" {
 		return snapshot.Record{}, errors.New("snapshot directory is required")
 	}
@@ -95,7 +106,6 @@ func (engine Engine) createSnapshot(ctx context.Context, source connection.Conne
 	if err := client.Dump(ctx, source, temporaryPath); err != nil {
 		return snapshot.Record{}, err
 	}
-	metadata := engine.Metadata
 	metadata.Driver = source.Driver
 	metadata.Host = source.MaskedHost()
 	metadata.Database = source.Database
@@ -104,6 +114,34 @@ func (engine Engine) createSnapshot(ctx context.Context, source connection.Conne
 		return snapshot.Record{}, err
 	}
 	return record, nil
+}
+
+func (engine Engine) createSafetySnapshot(ctx context.Context, local connection.Connection, client database.Client) (snapshot.Record, error) {
+	metadata := engine.SafetyMetadata
+	if metadata.Project == "" {
+		metadata.Project = engine.Metadata.Project
+	}
+	if metadata.Profile == "" {
+		metadata.Profile = "local-before-restore"
+	}
+	record, err := engine.createSnapshotWithClient(ctx, local, client, metadata)
+	if err != nil {
+		return snapshot.Record{}, err
+	}
+	if engine.OnSafetyBackup != nil {
+		engine.OnSafetyBackup(record)
+	}
+	return record, nil
+}
+
+func (engine Engine) recoverLocal(ctx context.Context, client database.Client, local connection.Connection, safety snapshot.Record, restoreErr error) error {
+	recoveryErr := client.Restore(ctx, local, safety.Path, database.RestoreOptions{
+		RecreateDatabase: true, SourceServerVersion: safety.Metadata.ServerVersion,
+	})
+	if recoveryErr != nil {
+		return fmt.Errorf("restore failed and automatic recovery also failed; safety snapshot preserved at %s: restore error: %v; recovery error: %w", safety.Path, restoreErr, recoveryErr)
+	}
+	return fmt.Errorf("restore failed; the previous local database was recovered automatically from %s: %w", safety.Path, restoreErr)
 }
 
 func (engine Engine) restoreClient(driver connection.Driver) (database.Client, error) {

@@ -16,6 +16,8 @@ type fakeClient struct {
 	dumpErr        error
 	restoreCalls   int
 	restoreOptions []database.RestoreOptions
+	restoreErrors  []error
+	restorePaths   []string
 }
 
 func (client *fakeClient) Dump(_ context.Context, _ connection.Connection, file string) error {
@@ -25,9 +27,13 @@ func (client *fakeClient) Dump(_ context.Context, _ connection.Connection, file 
 	return os.WriteFile(file, []byte("snapshot"), 0o600)
 }
 
-func (client *fakeClient) Restore(_ context.Context, _ connection.Connection, _ string, options database.RestoreOptions) error {
+func (client *fakeClient) Restore(_ context.Context, _ connection.Connection, path string, options database.RestoreOptions) error {
 	client.restoreCalls++
 	client.restoreOptions = append(client.restoreOptions, options)
+	client.restorePaths = append(client.restorePaths, path)
+	if len(client.restoreErrors) >= client.restoreCalls {
+		return client.restoreErrors[client.restoreCalls-1]
+	}
 	return nil
 }
 
@@ -73,4 +79,20 @@ func TestPullCanUseDifferentPostgresToolchainsForDumpAndRestore(t *testing.T) {
 	require.Zero(t, dumpClient.restoreCalls)
 	require.Equal(t, 1, restoreClient.restoreCalls)
 	require.Equal(t, "17.6", restoreClient.restoreOptions[0].SourceServerVersion)
+}
+
+func TestPullRecoversPreviousLocalDatabaseWhenRestoreFails(t *testing.T) {
+	client := &fakeClient{restoreErrors: []error{errors.New("incompatible SQL"), nil}}
+	engine := Engine{
+		Clients: fakeFactory(client), Store: snapshot.Store{Root: t.TempDir()},
+		Metadata:       snapshot.Metadata{Project: "app", Profile: "production"},
+		SafetyMetadata: snapshot.Metadata{Project: "app", Profile: "local-before-restore"},
+	}
+	value := connection.Connection{Driver: connection.DriverPostgres, Host: "localhost", Database: "app"}
+
+	_, err := engine.Pull(context.Background(), value, value, Policy{AssumeYes: true})
+
+	require.ErrorContains(t, err, "previous local database was recovered automatically")
+	require.Len(t, client.restorePaths, 2)
+	require.Contains(t, client.restorePaths[1], "local-before-restore")
 }

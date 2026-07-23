@@ -74,7 +74,7 @@ func writeFakePostgresToolchain(t *testing.T, clientVersion, serverVersionNumber
 	directory := t.TempDir()
 	writeExecutable(t, filepath.Join(directory, "pg_dump"), "#!/bin/sh\necho 'pg_dump (PostgreSQL) "+clientVersion+"'\n")
 	writeExecutable(t, filepath.Join(directory, "pg_restore"), "#!/bin/sh\necho 'pg_restore (PostgreSQL) "+clientVersion+"'\n")
-	writeExecutable(t, filepath.Join(directory, "psql"), "#!/bin/sh\necho '"+serverVersionNumber+"'\n")
+	writeExecutable(t, filepath.Join(directory, "psql"), "#!/bin/sh\ncase \"$*\" in\n  *--version*) echo 'psql (PostgreSQL) "+clientVersion+"' ;;\n  *) echo '"+serverVersionNumber+"' ;;\nesac\n")
 	return directory
 }
 

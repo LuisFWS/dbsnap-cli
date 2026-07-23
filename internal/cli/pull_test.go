@@ -40,11 +40,13 @@ func TestPullCanMoveSnapshotToTrashAfterSuccessfulRestore(t *testing.T) {
 
 	records, err := (snapshot.Store{Root: storeRoot}).List()
 	require.NoError(t, err)
-	require.Empty(t, records)
+	require.Len(t, records, 1)
+	require.Equal(t, "local-before-restore", records[0].Metadata.Profile)
 	trashEntries, err := os.ReadDir(filepath.Join(home, ".Trash", "dbs"))
 	require.NoError(t, err)
 	require.Len(t, trashEntries, 2)
 	require.Contains(t, output.String(), "Snapshot restored and moved to Trash")
+	require.Contains(t, output.String(), "Safety backup saved")
 }
 
 func TestRestoreAndPullExposeDeleteAfterRestoreFlag(t *testing.T) {

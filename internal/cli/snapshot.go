@@ -55,7 +55,7 @@ func (runtime *Runtime) runLocalSnapshot(ctx context.Context) error {
 	runtime.printPlan("Plan: read-only local snapshot", &source, nil, "")
 	engine := runtime.engine(env, "local")
 	if source.Driver == connection.DriverPostgres && runtime.Clients == nil {
-		prepared, err := runtime.preparePostgres(ctx, env.effective, source, "pg_dump")
+		prepared, err := runtime.preparePostgresDump(ctx, env.effective, source)
 		if err != nil {
 			return err
 		}
@@ -90,7 +90,7 @@ func (runtime *Runtime) runSnapshot(ctx context.Context, profile, requestedProje
 	runtime.printPlan("Plan: read-only remote snapshot", &source, nil, "")
 	engine := runtime.engine(env, profile)
 	if source.Driver == connection.DriverPostgres && runtime.Clients == nil {
-		prepared, err := runtime.preparePostgres(ctx, env.effective, source, "pg_dump")
+		prepared, err := runtime.preparePostgresDump(ctx, env.effective, source)
 		if err != nil {
 			return err
 		}
@@ -110,6 +110,9 @@ func (runtime *Runtime) runSnapshot(ctx context.Context, profile, requestedProje
 func setPostgresSnapshotMetadata(metadata *snapshot.Metadata, prepared postgresPreparation) {
 	metadata.ClientVersion = prepared.Tools.Version
 	metadata.ClientPath = prepared.Tools.PgDump
+	if prepared.Mode == "docker" {
+		metadata.ClientPath = "docker:" + prepared.Image + "/pg_dump"
+	}
 	metadata.ServerVersion = prepared.Server.Number
 	metadata.DumpFormat = "custom"
 }

@@ -3,6 +3,7 @@ package operations
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/LuisFWS/dbs/internal/connection"
 	"github.com/LuisFWS/dbs/internal/database"
@@ -44,7 +45,7 @@ func (engine Engine) Restore(ctx context.Context, path string, destination conne
 			return errors.New("typed database name does not match the remote destination")
 		}
 	} else {
-		confirmed, err := confirmLocal(policy, "Stop local app/workers, then drop and recreate the detected database and restore this snapshot?")
+		confirmed, err := confirmLocal(policy, "Create a safety backup, then stop local app/workers, recreate the detected database, and restore this snapshot?")
 		if err != nil {
 			return err
 		}
@@ -56,7 +57,19 @@ func (engine Engine) Restore(ctx context.Context, path string, destination conne
 	if err != nil {
 		return err
 	}
-	return client.Restore(ctx, destination, record.Path, database.RestoreOptions{
+	if options.Remote {
+		return client.Restore(ctx, destination, record.Path, database.RestoreOptions{
+			RecreateDatabase: false, SourceServerVersion: record.Metadata.ServerVersion,
+		})
+	}
+	safety, err := engine.createSafetySnapshot(ctx, destination, client)
+	if err != nil {
+		return fmt.Errorf("local database was not changed because its safety backup failed: %w", err)
+	}
+	if err := client.Restore(ctx, destination, record.Path, database.RestoreOptions{
 		RecreateDatabase: !options.Remote, SourceServerVersion: record.Metadata.ServerVersion,
-	})
+	}); err != nil {
+		return engine.recoverLocal(ctx, client, destination, safety, err)
+	}
+	return nil
 }

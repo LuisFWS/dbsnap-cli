@@ -177,6 +177,12 @@ func (runtime *Runtime) runConfigShow() error {
 	} else {
 		fmt.Fprintln(runtime.Out, "postgres_bin_dirs: auto")
 	}
+	mode, modeErr := postgresToolsMode(env.effective.Global.Clients.Postgres.Mode)
+	if modeErr != nil {
+		mode = "invalid"
+	}
+	fmt.Fprintf(runtime.Out, "postgres_tools_mode: %s\n", mode)
+	fmt.Fprintf(runtime.Out, "postgres_docker_image: %s\n", postgresDockerImagePattern(env.effective.Global.Clients.Postgres.DockerImage))
 	if env.effective.ProjectID != "" {
 		fmt.Fprintf(runtime.Out, "project: %s\n", env.effective.ProjectID)
 	}
@@ -234,6 +240,12 @@ func (runtime *Runtime) runDoctor(ctx context.Context) error {
 		return err
 	}
 	toolchains, discoveryErr := database.DiscoverPostgresToolchains(ctx, env.effective.Global.Clients.Postgres.BinDirs)
+	toolsMode, toolsModeErr := postgresToolsMode(env.effective.Global.Clients.Postgres.Mode)
+	if toolsModeErr != nil {
+		fmt.Fprintf(runtime.Out, "PostgreSQL tools mode: invalid (%v)\n", toolsModeErr)
+	} else {
+		fmt.Fprintf(runtime.Out, "PostgreSQL tools mode: %s\n", toolsMode)
+	}
 	if discoveryErr != nil {
 		fmt.Fprintf(runtime.Out, "PostgreSQL installations: unavailable (%v)\n", discoveryErr)
 	} else {
@@ -248,7 +260,12 @@ func (runtime *Runtime) runDoctor(ctx context.Context) error {
 		if selected, lookupErr := lookup("pg_dump"); lookupErr == nil {
 			fmt.Fprintf(runtime.Out, "PATH default pg_dump: %s\n", selected)
 		}
-		fmt.Fprintln(runtime.Out, "DBS selection: automatic exact-major match for each PostgreSQL server")
+		fmt.Fprintln(runtime.Out, "DBS selection: dump/archive major on host, with Docker fallback when needed")
+	}
+	if dockerPath, dockerErr := exec.LookPath("docker"); dockerErr == nil {
+		fmt.Fprintf(runtime.Out, "PostgreSQL Docker fallback: available (%s, image pattern %s)\n", dockerPath, postgresDockerImagePattern(env.effective.Global.Clients.Postgres.DockerImage))
+	} else {
+		fmt.Fprintln(runtime.Out, "PostgreSQL Docker fallback: unavailable")
 	}
 	for _, projectIDValue := range sortedProjectNames(env.effective.Global.Projects) {
 		projectEffective := env.effective

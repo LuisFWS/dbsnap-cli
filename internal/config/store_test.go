@@ -166,3 +166,14 @@ func TestLoadAcceptsPostgresClientDirectories(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"/opt/postgresql/18/bin"}, effective.Global.Clients.Postgres.BinDirs)
 }
+
+func TestLoadAcceptsPostgresDockerClientMode(t *testing.T) {
+	globalPath := filepath.Join(t.TempDir(), "config.yml")
+	require.NoError(t, os.WriteFile(globalPath, []byte("clients:\n  postgres:\n    mode: docker\n    docker_image: postgres:{major}-alpine\n"), 0o600))
+
+	effective, err := Load(globalPath, "")
+
+	require.NoError(t, err)
+	require.Equal(t, "docker", effective.Global.Clients.Postgres.Mode)
+	require.Equal(t, "postgres:{major}-alpine", effective.Global.Clients.Postgres.DockerImage)
+}

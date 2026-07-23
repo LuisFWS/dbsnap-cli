@@ -45,6 +45,32 @@ func (runtime *Runtime) runConfigSet(key, value, requestedProject string) error 
 		}
 		fmt.Fprintf(runtime.Out, "PostgreSQL client directories set to %s\n", strings.Join(directories, string(os.PathListSeparator)))
 		return nil
+	case "postgres-tools-mode":
+		mode, err := postgresToolsMode(value)
+		if err != nil {
+			return err
+		}
+		global, path, err := runtime.loadGlobalConfig()
+		if err != nil {
+			return err
+		}
+		global.Clients.Postgres.Mode = mode
+		if err := config.WriteGlobal(path, global); err != nil {
+			return err
+		}
+		fmt.Fprintf(runtime.Out, "PostgreSQL tools mode set to %s\n", mode)
+		return nil
+	case "postgres-docker-image":
+		global, path, err := runtime.loadGlobalConfig()
+		if err != nil {
+			return err
+		}
+		global.Clients.Postgres.DockerImage = value
+		if err := config.WriteGlobal(path, global); err != nil {
+			return err
+		}
+		fmt.Fprintf(runtime.Out, "PostgreSQL Docker image set to %s\n", value)
+		return nil
 	case "project-snapshots-dir":
 		env, err := runtime.load(true)
 		if err != nil {
@@ -129,7 +155,7 @@ func (runtime *Runtime) runConfigSet(key, value, requestedProject string) error 
 		fmt.Fprintf(runtime.Out, "Default source for project %s set to %s\n", projectIDValue, value)
 		return nil
 	default:
-		return errors.New("unsupported configuration key; use snapshots-dir, postgres-bin-dirs, project-snapshots-dir, default-source, local-resolver, local-url-var, or local-driver-var")
+		return errors.New("unsupported configuration key; use snapshots-dir, postgres-tools-mode, postgres-docker-image, postgres-bin-dirs, project-snapshots-dir, default-source, local-resolver, local-url-var, or local-driver-var")
 	}
 }
 

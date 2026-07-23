@@ -2,6 +2,7 @@ package operations
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,7 +15,7 @@ import (
 func TestRemoteRestoreNeedsExplicitToAndTypedDatabase(t *testing.T) {
 	record := savedRecord(t)
 	client := &fakeClient{}
-	engine := Engine{Clients: fakeFactory(client)}
+	engine := Engine{Clients: fakeFactory(client), Store: snapshot.Store{Root: t.TempDir()}}
 	destination := connection.Connection{Driver: connection.DriverPostgres, Host: "remote", Database: "production"}
 
 	err := engine.Restore(context.Background(), record.Path, destination, RestoreOptions{Remote: true}, Policy{})
@@ -31,7 +32,7 @@ func TestRemoteRestoreNeedsExplicitToAndTypedDatabase(t *testing.T) {
 func TestAssumeYesCannotBypassRemoteGates(t *testing.T) {
 	record := savedRecord(t)
 	client := &fakeClient{}
-	engine := Engine{Clients: fakeFactory(client)}
+	engine := Engine{Clients: fakeFactory(client), Store: snapshot.Store{Root: t.TempDir()}}
 	destination := connection.Connection{Driver: connection.DriverPostgres, Host: "remote", Database: "production"}
 	confirmCalls := 0
 	promptCalls := 0
@@ -53,7 +54,7 @@ func TestAssumeYesCannotBypassRemoteGates(t *testing.T) {
 func TestLocalRestoreRecreatesDatabaseOnlyAfterConfirmation(t *testing.T) {
 	record := savedRecord(t)
 	client := &fakeClient{}
-	engine := Engine{Clients: fakeFactory(client)}
+	engine := Engine{Clients: fakeFactory(client), Store: snapshot.Store{Root: t.TempDir()}}
 	destination := connection.Connection{Driver: connection.DriverPostgres, Host: "localhost", Database: "app"}
 
 	prompt := ""
@@ -61,7 +62,8 @@ func TestLocalRestoreRecreatesDatabaseOnlyAfterConfirmation(t *testing.T) {
 		Confirm: func(message string) (bool, error) { prompt = message; return false, nil },
 	})
 	require.EqualError(t, err, "local restore was cancelled")
-	require.Contains(t, prompt, "drop and recreate")
+	require.Contains(t, prompt, "safety backup")
+	require.Contains(t, prompt, "recreate")
 	require.Zero(t, client.restoreCalls)
 
 	err = engine.Restore(context.Background(), record.Path, destination, RestoreOptions{}, Policy{
@@ -70,6 +72,25 @@ func TestLocalRestoreRecreatesDatabaseOnlyAfterConfirmation(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, client.restoreCalls)
 	require.True(t, client.restoreOptions[0].RecreateDatabase)
+}
+
+func TestLocalRestoreRecoversSafetyBackupAfterFailure(t *testing.T) {
+	record := savedRecord(t)
+	client := &fakeClient{restoreErrors: []error{errors.New("restore failed"), nil}}
+	created := snapshot.Record{}
+	engine := Engine{
+		Clients: fakeFactory(client), Store: snapshot.Store{Root: t.TempDir()},
+		SafetyMetadata: snapshot.Metadata{Project: "app", Profile: "local-before-restore"},
+		OnSafetyBackup: func(record snapshot.Record) { created = record },
+	}
+	destination := connection.Connection{Driver: connection.DriverPostgres, Host: "localhost", Database: "app"}
+
+	err := engine.Restore(context.Background(), record.Path, destination, RestoreOptions{}, Policy{AssumeYes: true})
+
+	require.ErrorContains(t, err, "previous local database was recovered automatically")
+	require.NotEmpty(t, created.Path)
+	require.FileExists(t, created.Path)
+	require.Equal(t, created.Path, client.restorePaths[1])
 }
 
 func savedRecord(t *testing.T) snapshot.Record {

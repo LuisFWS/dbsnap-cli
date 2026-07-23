@@ -1,12 +1,12 @@
 # Security model
 
 - Remote snapshots are read-only operations.
-- PostgreSQL operations run `SHOW server_version_num` as a read-only preflight,
-  then select `pg_dump`, `pg_restore`, and `psql` from one complete installation
-  with the same major version as the server.
-- PostgreSQL restore is blocked when recorded snapshot source major is newer
-  than the destination major. Legacy snapshots without source-version metadata
-  display an explicit warning.
+- PostgreSQL operations run `SHOW server_version_num` as a read-only preflight.
+  Dumps use the source server major; restores use the archive creator major.
+  Tools can run from a complete host installation or an ephemeral Docker image.
+- Restoring a newer PostgreSQL snapshot into an older local server displays a
+  compatibility warning. DBS first snapshots the current local database and
+  automatically restores it if the requested restore fails.
 - Local restores require confirmation unless `--yes` is supplied.
 - Local PostgreSQL restore force-closes connections to the exact detected
   database, drops and recreates that database, and restores without `--clean`.

@@ -50,25 +50,23 @@ func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, 
 	if err != nil {
 		return err
 	}
-	runtime.printPlan("Plan: remote snapshot followed by local database recreation and restore", &source, &local, "")
+	runtime.printPlan("Plan: remote snapshot followed by local safety backup, database recreation, and restore", &source, &local, "")
 	engine := runtime.engine(env, profile)
 	if source.Driver == connection.DriverPostgres && local.Driver == connection.DriverPostgres && runtime.Clients == nil {
-		dumpPrepared, err := runtime.preparePostgres(ctx, env.effective, source, "pg_dump")
+		dumpPrepared, err := runtime.preparePostgresDump(ctx, env.effective, source)
 		if err != nil {
 			return err
 		}
-		restorePrepared, err := runtime.preparePostgres(ctx, env.effective, local, "psql/pg_restore")
+		sourceMetadata := snapshot.Metadata{}
+		setPostgresSnapshotMetadata(&sourceMetadata, dumpPrepared)
+		restorePrepared, err := runtime.preparePostgresRestore(ctx, env.effective, local, snapshot.Record{Metadata: sourceMetadata})
 		if err != nil {
-			return err
-		}
-		if err := validatePostgresRestoreCompatibility(snapshot.Record{Metadata: snapshot.Metadata{
-			ServerVersion: dumpPrepared.Server.Number,
-		}}, restorePrepared.Server); err != nil {
 			return err
 		}
 		engine.DumpClients = dumpPrepared.Factory
 		engine.RestoreClients = restorePrepared.Factory
 		setPostgresSnapshotMetadata(&engine.Metadata, dumpPrepared)
+		setPostgresSafetyMetadata(&engine.SafetyMetadata, restorePrepared)
 	} else {
 		engine.Metadata.ClientVersion = database.DumpClientVersion(ctx, source.Driver)
 	}

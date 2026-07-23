@@ -57,7 +57,9 @@ type Project struct {
 }
 
 type DatabaseClients struct {
-	BinDirs []string `yaml:"bin_dirs,omitempty"`
+	Mode        string   `yaml:"mode,omitempty"`
+	DockerImage string   `yaml:"docker_image,omitempty"`
+	BinDirs     []string `yaml:"bin_dirs,omitempty"`
 }
 
 type Clients struct {

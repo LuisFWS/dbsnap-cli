@@ -157,6 +157,12 @@ func (runtime *Runtime) engine(env environment, profile string) operations.Engin
 		Metadata: snapshot.Metadata{
 			Profile: profile, Project: projectID, ClientVersion: "unknown",
 		},
+		SafetyMetadata: snapshot.Metadata{
+			Profile: "local-before-restore", Project: projectID, ClientVersion: "unknown",
+		},
+		OnSafetyBackup: func(record snapshot.Record) {
+			fmt.Fprintf(runtime.Out, "Safety backup saved: %s\n", record.Path)
+		},
 	}
 }
 

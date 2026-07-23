@@ -297,6 +297,8 @@ func (runtime *Runtime) interactiveConfig() error {
 	}
 	choices = append(choices,
 		ui.Choice{Label: "Set global snapshot directory", Value: "snapshots-dir"},
+		ui.Choice{Label: "Set PostgreSQL tools mode", Value: "postgres-tools-mode"},
+		ui.Choice{Label: "Set PostgreSQL Docker image", Value: "postgres-docker-image"},
 		ui.Choice{Label: "Set PostgreSQL client directories", Value: "postgres-bin-dirs"},
 		ui.Choice{Label: "Set project snapshot directory", Value: "project-snapshots-dir"},
 		ui.Choice{Label: "Set local database URL variable", Value: "local-url-var"},
@@ -364,6 +366,29 @@ func (runtime *Runtime) interactiveConfig() error {
 		}
 		runtime.announceDirectCommand("dbs", "config", "set", action, value)
 		return runtime.interactiveChanged("PostgreSQL client directories updated", func() error {
+			return runtime.runConfigSet(action, value, "")
+		}, interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
+	case "postgres-tools-mode":
+		value, err := runtime.choose("Select PostgreSQL tools mode", []ui.Choice{
+			{Label: "Auto — compatible host tools, then Docker", Value: "auto"},
+			{Label: "Docker", Value: "docker"},
+			{Label: "Host only", Value: "host"},
+			{Label: "← Back", Value: interactiveBack},
+		})
+		if err != nil || value == interactiveBack {
+			return err
+		}
+		runtime.announceDirectCommand("dbs", "config", "set", action, value)
+		return runtime.interactiveChanged("PostgreSQL tools mode updated", func() error {
+			return runtime.runConfigSet(action, value, "")
+		}, interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
+	case "postgres-docker-image":
+		value, err := runtime.promptUI("PostgreSQL Docker image, use {major} for the required version")
+		if err != nil {
+			return err
+		}
+		runtime.announceDirectCommand("dbs", "config", "set", action, value)
+		return runtime.interactiveChanged("PostgreSQL Docker image updated", func() error {
 			return runtime.runConfigSet(action, value, "")
 		}, interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
 	case "project-snapshots-dir", "local-url-var", "local-driver-var":

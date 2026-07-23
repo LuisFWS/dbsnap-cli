@@ -240,6 +240,8 @@ source, connection names, and project names. URLs and credentials are omitted.
 
 ```bash
 dbs config set snapshots-dir <directory>
+dbs config set postgres-tools-mode <auto|docker|host>
+dbs config set postgres-docker-image <image-or-pattern>
 dbs config set postgres-bin-dirs <directory-list>
 dbs config set project-snapshots-dir <directory>
 dbs config set default-source <profile>
@@ -250,6 +252,10 @@ dbs config set local-driver-var <environment-variable>
 ```
 
 - `snapshots-dir` updates the private global configuration.
+- `postgres-tools-mode` selects automatic host/Docker fallback, Docker only, or
+  host only.
+- `postgres-docker-image` configures the image pattern. `{major}` is replaced
+  with the PostgreSQL major required for the dump or archive.
 - `postgres-bin-dirs` stores prioritized complete PostgreSQL client
   directories. Separate multiple directories with `:` on macOS/Linux or `;`
   on Windows.
@@ -280,9 +286,13 @@ Checks:
 
 The diagnostic does not connect to configured databases. During an explicitly
 requested PostgreSQL snapshot or restore, DBS performs a read-only version
-preflight, selects a same-major toolchain, and prints the selected executable.
-Restoring a snapshot from a newer PostgreSQL major into an older destination is
-blocked before the destructive confirmation.
+preflight and prints the selected host toolchain or Docker image. Restore uses
+the archive's `pg_dump` major even when the local destination is older.
+
+Before a local restore, DBS creates a `local-before-restore` safety snapshot.
+If the requested restore fails after database recreation, DBS automatically
+recreates the local database from that safety snapshot. The safety snapshot is
+preserved for manual recovery and later cleanup.
 
 ## `dbs completion`
 

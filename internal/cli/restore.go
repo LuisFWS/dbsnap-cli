@@ -31,6 +31,17 @@ func newRestoreCommand(runtime *Runtime) *cobra.Command {
 	return command
 }
 
+func setPostgresSafetyMetadata(metadata *snapshot.Metadata, prepared postgresPreparation) {
+	metadata.Profile = "local-before-restore"
+	metadata.ClientVersion = prepared.Tools.Version
+	metadata.ClientPath = prepared.Tools.PgDump
+	if prepared.Mode == "docker" {
+		metadata.ClientPath = "docker:" + prepared.Image + "/pg_dump"
+	}
+	metadata.ServerVersion = prepared.Server.Number
+	metadata.DumpFormat = "custom"
+}
+
 func (runtime *Runtime) runRestore(ctx context.Context, value, toProfile, requestedProject string, assumeYes, deleteAfterRestore bool) error {
 	if value == "" {
 		return errors.New("snapshot is required")
@@ -56,7 +67,7 @@ func (runtime *Runtime) runRestore(ctx context.Context, value, toProfile, reques
 	if err != nil {
 		return err
 	}
-	title := "Plan: destructive local restore (recreates the destination database)"
+	title := "Plan: protected local restore (safety backup, then recreates the destination database)"
 	if remote {
 		title = "Plan: DESTRUCTIVE REMOTE RESTORE"
 	}
@@ -67,17 +78,15 @@ func (runtime *Runtime) runRestore(ctx context.Context, value, toProfile, reques
 		if err != nil {
 			return err
 		}
-		prepared, err := runtime.preparePostgres(ctx, env.effective, destinationConnection, "psql/pg_restore")
+		prepared, err := runtime.preparePostgresRestore(ctx, env.effective, destinationConnection, record)
 		if err != nil {
-			return err
-		}
-		if err := validatePostgresRestoreCompatibility(record, prepared.Server); err != nil {
 			return err
 		}
 		if record.Metadata.ServerVersion == "" {
 			fmt.Fprintln(runtime.Out, "Warning: this legacy snapshot does not record its source PostgreSQL version; destination downgrade safety cannot be verified")
 		}
 		engine.RestoreClients = prepared.Factory
+		setPostgresSafetyMetadata(&engine.SafetyMetadata, prepared)
 	}
 	if err := engine.Restore(ctx, path, destinationConnection, operations.RestoreOptions{Remote: remote, ToProfile: toProfile}, runtime.policy(assumeYes)); err != nil {
 		return err

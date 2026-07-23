@@ -20,40 +20,20 @@ var postgresVersionPattern = regexp.MustCompile(`(?i)postgres(?:ql)?[^0-9]*(\d+)
 var numericVersionPattern = regexp.MustCompile(`^\s*(\d+)(?:\.\d+)?`)
 
 type PostgresToolchain struct {
-	BinDir     string
-	PgDump     string
-	PgRestore  string
-	Psql       string
-	Version    string
-	Major      int
-	Configured bool
+	BinDir         string
+	PgDump         string
+	PgRestore      string
+	Psql           string
+	Version        string
+	RestoreVersion string
+	PsqlVersion    string
+	Major          int
+	Configured     bool
 }
 
 type PostgresServerVersion struct {
 	Number string
 	Major  int
-}
-
-type PostgresToolchainManager struct {
-	BinDirs      []string
-	Discover     func(context.Context, []string) ([]PostgresToolchain, error)
-	QueryVersion func(context.Context, connection.Connection, []PostgresToolchain) (PostgresServerVersion, error)
-}
-
-func (manager PostgresToolchainManager) Toolchains(ctx context.Context) ([]PostgresToolchain, error) {
-	discover := manager.Discover
-	if discover == nil {
-		discover = DiscoverPostgresToolchains
-	}
-	return discover(ctx, manager.BinDirs)
-}
-
-func (manager PostgresToolchainManager) ServerVersion(ctx context.Context, value connection.Connection, toolchains []PostgresToolchain) (PostgresServerVersion, error) {
-	query := manager.QueryVersion
-	if query == nil {
-		query = QueryPostgresServerVersion
-	}
-	return query(ctx, value, toolchains)
 }
 
 func DiscoverPostgresToolchains(ctx context.Context, configured []string) ([]PostgresToolchain, error) {
@@ -154,6 +134,10 @@ func QueryPostgresServerVersion(ctx context.Context, value connection.Connection
 		}
 		return PostgresServerVersion{}, fmt.Errorf("could not read PostgreSQL server version with %s: %w", toolchain.Psql, err)
 	}
+	return parsePostgresServerVersionOutput(output)
+}
+
+func parsePostgresServerVersionOutput(output []byte) (PostgresServerVersion, error) {
 	number := strings.TrimSpace(string(output))
 	parsed, err := strconv.Atoi(number)
 	if err != nil || parsed < 90000 {
@@ -220,9 +204,24 @@ func inspectPostgresToolchain(ctx context.Context, directory string) (PostgresTo
 	if !ok {
 		return PostgresToolchain{}, false
 	}
+	restoreOutput, err := exec.CommandContext(ctx, pgRestore, "--version").Output()
+	if err != nil {
+		return PostgresToolchain{}, false
+	}
+	psqlOutput, err := exec.CommandContext(ctx, psql, "--version").Output()
+	if err != nil {
+		return PostgresToolchain{}, false
+	}
+	restoreVersion := strings.TrimSpace(string(restoreOutput))
+	psqlVersion := strings.TrimSpace(string(psqlOutput))
+	restoreMajor, restoreOK := parsePostgresMajor(restoreVersion)
+	psqlMajor, psqlOK := parsePostgresMajor(psqlVersion)
+	if !restoreOK || !psqlOK || restoreMajor != major || psqlMajor != major {
+		return PostgresToolchain{}, false
+	}
 	return PostgresToolchain{
 		BinDir: directory, PgDump: pgDump, PgRestore: pgRestore, Psql: psql,
-		Version: version, Major: major,
+		Version: version, RestoreVersion: restoreVersion, PsqlVersion: psqlVersion, Major: major,
 	}, true
 }
 

@@ -23,6 +23,8 @@ dbs connections test production
 dbs connections remove production
 
 dbs config set snapshots-dir ~/BACKUPS_DB
+dbs config set postgres-tools-mode auto
+dbs config set postgres-docker-image "postgres:{major}-alpine"
 dbs config set postgres-bin-dirs "/opt/homebrew/bin:/path/to/postgresql/17/bin"
 dbs config set default-source production
 dbs config set local-resolver auto
@@ -44,6 +46,8 @@ storage:
 
 clients:
   postgres:
+    mode: auto
+    docker_image: "postgres:{major}-alpine"
     bin_dirs:
       - /opt/homebrew/bin
       - /path/to/postgresql/17/bin
@@ -71,11 +75,14 @@ projects:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
+| `mode` | No | `auto` (default), `docker`, or `host`. Auto prefers a compatible complete host toolchain and falls back to Docker. |
+| `docker_image` | No | Image or image pattern used in Docker mode. `{major}` is replaced with the dump/server major; default `postgres:{major}-alpine`. |
 | `bin_dirs` | No | PostgreSQL client directories to inspect before `PATH` and common installation locations. Each complete directory must contain `pg_dump`, `pg_restore`, and `psql`. |
 
 Automatic discovery remains enabled when `bin_dirs` is configured. The listed
 directories define priority when more than one installation has the required
-major version. DBS does not modify `PATH` or install tools automatically.
+major version. DBS does not modify `PATH`. Docker images may be pulled by Docker
+on first use when the required image is not available locally.
 
 ### Project `connections`
 

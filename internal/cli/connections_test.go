@@ -146,6 +146,21 @@ func TestConfigSetPostgresClientDirectories(t *testing.T) {
 	require.Equal(t, []string{"/postgres/18/bin", "/postgres/17/bin"}, effective.Global.Clients.Postgres.BinDirs)
 }
 
+func TestConfigSetPostgresToolsModeAndDockerImage(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+
+	require.NoError(t, runtime.runConfigSet("postgres-tools-mode", "docker", ""))
+	require.NoError(t, runtime.runConfigSet("postgres-docker-image", "postgres:{major}-alpine", ""))
+
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	effective, err := config.Load(path, "")
+	require.NoError(t, err)
+	require.Equal(t, "docker", effective.Global.Clients.Postgres.Mode)
+	require.Equal(t, "postgres:{major}-alpine", effective.Global.Clients.Postgres.DockerImage)
+}
+
 func TestConfigSetProjectSnapshotsDirectory(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

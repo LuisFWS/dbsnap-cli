@@ -14,7 +14,8 @@ arrays instead of shell commands.
 - Go 1.23 or newer when installing with `go install` or building from source.
 - PostgreSQL: a complete client installation containing `pg_dump`,
   `pg_restore`, and `psql` in the same directory. DBS scans every `PATH`
-  entry, configured directories, and common installation locations.
+  entry, configured directories, and common installation locations. Docker can
+  provide a missing PostgreSQL client major automatically.
 - MySQL/MariaDB: `mariadb-dump` or `mysqldump`, plus `mariadb` or `mysql`.
 - Optional: 1Password CLI (`op`) when a profile uses an `op://` reference.
 
@@ -316,6 +317,8 @@ menu. The shortcut is displayed below each selector.
 | `dbs connections test <name> [--project <project>]` | Resolve and validate one project profile without connecting to its database. |
 | `dbs config show` | Show effective configuration without connection URLs. |
 | `dbs config set snapshots-dir <dir>` | Set the global snapshot directory. |
+| `dbs config set postgres-tools-mode <auto\|docker\|host>` | Select automatic, Docker-only, or host-only PostgreSQL tools. |
+| `dbs config set postgres-docker-image <image>` | Set the Docker image pattern; `{major}` is replaced by the required major. |
 | `dbs config set postgres-bin-dirs <dirs>` | Prioritize PostgreSQL client directories, separated by the operating-system path-list separator. |
 | `dbs config set project-snapshots-dir <dir>` | Set the current project's snapshot directory. |
 | `dbs config set default-source <profile> [--project <project>]` | Set a project's default remote source. |
@@ -367,11 +370,14 @@ SHA-256 checksum. DBS validates the checksum again before restore.
 ## Safety
 
 - Remote snapshots are read-only.
-- Before PostgreSQL dump or restore, DBS reads the server version and selects a
-  complete client toolchain with the same major version. It never trusts only
-  the first `pg_dump` in `PATH`.
-- PostgreSQL restores from a newer source major into an older destination major
-  are blocked before destructive confirmation.
+- Before PostgreSQL dump or restore, DBS reads the server version. Dumps use a
+  client matching the source server; restores use a client matching the tool
+  that created the archive. A missing host toolchain falls back to
+  `postgres:<major>-alpine` when Docker is available.
+- A PostgreSQL restore from a newer source into an older local server shows a
+  compatibility warning but can proceed. Before replacing the local database,
+  DBS creates a safety snapshot. A failed restore automatically recreates the
+  previous local database from that snapshot.
 - Local restores require confirmation unless `--yes` is used.
 - MySQL/MariaDB restores drop and recreate the destination database before
   importing the validated snapshot.
