@@ -87,6 +87,13 @@ func RenderResultPrefix() string {
 	return titleStyle.Render("│") + " "
 }
 
+func RenderResultDivider(width int) string {
+	if width < 1 {
+		return ""
+	}
+	return mutedStyle.Render(strings.Repeat("─", width))
+}
+
 func RenderSectionTitle(title string) string {
 	return titleStyle.Render(strings.ToUpper(title))
 }
