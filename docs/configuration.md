@@ -22,7 +22,7 @@ dbs connections edit production
 dbs connections test production
 dbs connections remove production
 
-dbs config set snapshots-dir ~/DatabaseBackups
+dbs config set snapshots-dir ~/BACKUPS_DB
 dbs config set default-source production
 dbs config set local-resolver auto
 dbs config set local-url-var DATABASE_URL
@@ -39,7 +39,7 @@ command.
 
 ```yaml
 storage:
-  snapshots_dir: ~/DatabaseBackups
+  snapshots_dir: ~/BACKUPS_DB
 
 projects:
   my-app:
@@ -58,7 +58,7 @@ projects:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `snapshots_dir` | No | Default snapshot root. Falls back to `~/DatabaseBackups`. |
+| `snapshots_dir` | No | Default snapshot root. Falls back to `~/BACKUPS_DB`. |
 
 ### Project `connections`
 
@@ -122,13 +122,13 @@ The project file is `.dbsync.yml` and is intended for version control:
 project: my-app
 local:
   resolver: auto
-snapshots_dir: ~/DatabaseBackups/my-app
+snapshots_dir: ~/BACKUPS_DB/my-app
 ```
 
 Set its snapshot directory from the detected project:
 
 ```bash
-dbs config set project-snapshots-dir ~/DatabaseBackups/my-app
+dbs config set project-snapshots-dir ~/BACKUPS_DB/my-app
 ```
 
 | Field | Required | Meaning |

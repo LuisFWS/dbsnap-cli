@@ -11,6 +11,7 @@ import (
 
 func newPullCommand(runtime *Runtime) *cobra.Command {
 	var assumeYes bool
+	var deleteAfterRestore bool
 	command := &cobra.Command{
 		Use:   "pull [profile]",
 		Short: "Snapshot a remote profile and restore it locally",
@@ -20,14 +21,15 @@ func newPullCommand(runtime *Runtime) *cobra.Command {
 			if len(args) == 1 {
 				profile = args[0]
 			}
-			return runtime.runPull(cmd.Context(), profile, assumeYes)
+			return runtime.runPull(cmd.Context(), profile, assumeYes, deleteAfterRestore)
 		},
 	}
 	command.Flags().BoolVarP(&assumeYes, "yes", "y", false, "confirm local database recreation and restore")
+	command.Flags().BoolVar(&deleteAfterRestore, "delete-after-restore", false, "move the snapshot to the Trash after a successful restore")
 	return command
 }
 
-func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes bool) error {
+func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, deleteAfterRestore bool) error {
 	env, err := runtime.load(true)
 	if err != nil {
 		return err
@@ -52,6 +54,14 @@ func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes b
 	record, err := engine.Pull(ctx, source, local, runtime.policy(assumeYes))
 	if err != nil {
 		return err
+	}
+	if deleteAfterRestore {
+		destination, err := moveSnapshotToTrash(record)
+		if err != nil {
+			return fmt.Errorf("local restore completed, but the snapshot could not be moved to Trash: %w", err)
+		}
+		fmt.Fprintf(runtime.Out, "Snapshot restored and moved to Trash: %s\n", destination)
+		return nil
 	}
 	fmt.Fprintf(runtime.Out, "Snapshot saved and restored: %s\n", record.Path)
 	return nil

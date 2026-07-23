@@ -36,8 +36,9 @@ and then lists the other configured projects. A project without a directory can
 also be created there. Direct commands select a project with `--project`.
 
 Connections and configuration open nested menus. After each completed action,
-DBS returns to the main menu. Before executing an action, it prints the
-equivalent direct command without connection URLs or passwords.
+DBS offers contextual choices to repeat the action, return to its previous
+submenu, return to the main menu, or exit. Before executing an action, it prints
+the equivalent direct command without connection URLs or passwords.
 
 The interactive interface uses distinct visual states for context, equivalent
 commands, successful changes, informational results, and errors.
@@ -67,6 +68,7 @@ entry.
 ```bash
 dbs pull [profile]
 dbs pull [profile] --yes
+dbs pull [profile] --delete-after-restore
 ```
 
 Creates a remote snapshot and then restores it to the detected local database.
@@ -75,6 +77,11 @@ When `profile` is omitted, DBS uses the project's `default_source`.
 `--yes` skips only the local restore confirmation. The dump must still succeed,
 be non-empty, and be stored with valid metadata before the local database is
 changed.
+
+`--delete-after-restore` moves the generated snapshot and its metadata to the
+macOS Trash only after the local restore succeeds. Without the flag, the
+snapshot remains in the snapshot store. The interactive workflow asks which
+behavior to use before starting the restore.
 
 ## `dbs snapshot`
 
@@ -104,6 +111,7 @@ Local destination:
 ```bash
 dbs restore <snapshot>
 dbs restore <snapshot> --yes
+dbs restore <snapshot> --delete-after-restore
 ```
 
 Remote destination:
@@ -131,6 +139,11 @@ Remote restore always requires all of the following:
 3. typing the exact destination database name.
 
 Passing `--yes` does not bypass remote confirmation.
+
+`--delete-after-restore` is valid for local and explicit remote destinations.
+It moves the snapshot and metadata to the macOS Trash only after the restore
+succeeds. Interactive restores ask whether to keep the snapshot or move it to
+the Trash before executing the restore.
 
 The remote profile belongs to the current project. Pass `--project` when the
 command is executed outside that project's directory.

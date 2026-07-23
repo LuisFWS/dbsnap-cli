@@ -7,8 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LuisFWS/dbs/internal/config"
+	"github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/snapshot"
 	"github.com/LuisFWS/dbs/internal/ui"
 	"github.com/stretchr/testify/require"
 )
@@ -88,6 +91,94 @@ func TestInteractiveNextStepCanExitDBS(t *testing.T) {
 	}
 
 	require.ErrorIs(t, runtime.interactiveNextStep(), errInteractiveExit)
+}
+
+func TestInteractiveNextStepOffersRepeatAndPreviousActions(t *testing.T) {
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Choose = func(title string, choices []ui.Choice) (string, error) {
+		require.Equal(t, "Next step", title)
+		require.Equal(t, []string{
+			"Delete another snapshot",
+			"Back to snapshots",
+			"Back to main menu",
+			"Exit DBS",
+		}, []string{choices[0].Label, choices[1].Label, choices[2].Label, choices[3].Label})
+		return interactiveRepeat, nil
+	}
+
+	err := runtime.interactiveNextStep(interactiveNextStepOptions{
+		RepeatLabel: "Delete another snapshot", PreviousLabel: "Back to snapshots",
+	})
+
+	require.ErrorIs(t, err, errInteractiveRepeat)
+}
+
+func TestInteractiveRestoreRetentionCanMoveSnapshotToTrash(t *testing.T) {
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Choose = func(title string, choices []ui.Choice) (string, error) {
+		require.Equal(t, "After a successful restore", title)
+		require.Equal(t, "Keep snapshot", choices[0].Label)
+		require.Equal(t, "Move snapshot to Trash", choices[1].Label)
+		return "delete", nil
+	}
+
+	deleteAfterRestore, back, err := runtime.chooseRestoreRetention()
+
+	require.NoError(t, err)
+	require.True(t, deleteAfterRestore)
+	require.False(t, back)
+}
+
+func TestInteractiveDeleteCanRepeatFromTheSnapshotSelector(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root, storeRoot := configuredLaravelProject(t)
+	store := snapshot.Store{Root: storeRoot}
+	for index := 0; index < 2; index++ {
+		dump := filepath.Join(t.TempDir(), "snapshot.sql")
+		require.NoError(t, os.WriteFile(dump, []byte("snapshot"), 0o600))
+		store.Now = func() time.Time {
+			return time.Date(2026, 7, 22, 12, index, 0, 0, time.UTC)
+		}
+		_, err := store.Save(dump, snapshot.Metadata{
+			Project: "mx2", Profile: "local", Driver: connection.DriverMySQL, Database: "mx2",
+		})
+		require.NoError(t, err)
+	}
+
+	runtime := NewRuntime(strings.NewReader("y\ny\n"), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+	runtime.activeProject = "mx2"
+	deleteSelections := 0
+	nextSteps := 0
+	snapshotMenus := 0
+	runtime.Choose = func(title string, choices []ui.Choice) (string, error) {
+		switch title {
+		case "Snapshots":
+			snapshotMenus++
+			if snapshotMenus == 1 {
+				return "delete", nil
+			}
+			return interactiveBack, nil
+		case "Select the snapshot to move to Trash":
+			deleteSelections++
+			return choices[0].Value, nil
+		case "Next step":
+			nextSteps++
+			if nextSteps == 1 {
+				return interactiveRepeat, nil
+			}
+			return interactivePrevious, nil
+		default:
+			return "", filepath.ErrBadPattern
+		}
+	}
+
+	require.NoError(t, runtime.interactiveSnapshots(context.Background()))
+	require.Equal(t, 2, deleteSelections)
+	records, err := store.List()
+	require.NoError(t, err)
+	require.Empty(t, records)
 }
 
 func TestChooseTreatsControlCAsGlobalExit(t *testing.T) {

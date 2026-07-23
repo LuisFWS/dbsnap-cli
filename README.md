@@ -90,14 +90,14 @@ the project's default source automatically.
 Configure the snapshot directory if the default is not suitable:
 
 ```bash
-dbs config set snapshots-dir ~/DatabaseBackups
+dbs config set snapshots-dir ~/BACKUPS_DB
 ```
 
 The resulting `~/.config/dbs/config.yml` is equivalent to:
 
 ```yaml
 storage:
-  snapshots_dir: ~/DatabaseBackups
+  snapshots_dir: ~/BACKUPS_DB
 
 projects:
   my-app:
@@ -173,6 +173,7 @@ To choose another profile or confirm only the local restore non-interactively:
 ```bash
 dbs pull staging
 dbs pull staging --yes
+dbs pull staging --delete-after-restore
 ```
 
 ## Common workflows
@@ -203,6 +204,7 @@ Restore a snapshot to the detected local database:
 ```bash
 dbs restore 20260722-123000-my_app.dump
 dbs restore /absolute/path/to/snapshot.dump --yes
+dbs restore /absolute/path/to/snapshot.dump --delete-after-restore
 ```
 
 Restore to a remote profile:
@@ -271,9 +273,11 @@ changed before the main menu is shown again.
 
 Snapshot lists use a dedicated result screen with the creation time in the
 local timezone, database, driver, source, human-readable size, abbreviated file
-path, and exact restore command. After a completed interactive action, DBS asks
-whether to return to the main menu or exit, so the result is not visually lost.
-Lists and restore/delete selectors always place the newest snapshot first.
+path, and exact restore command. After a completed interactive action, DBS can
+repeat that action, return to its previous submenu, return to the main menu, or
+exit. Lists and restore/delete selectors always place the newest snapshot first.
+Interactive restores also ask whether to keep the snapshot or move it to the
+macOS Trash after a successful restore.
 
 Primary submenus end with `← Back to main menu`. Selectors inside a workflow use
 `← Back`, making the destination explicit instead of relying on an undocumented
@@ -292,11 +296,13 @@ menu. The shortcut is displayed below each selector.
 | `dbs init` | Detect and register the current supported project. |
 | `dbs pull [profile]` | Snapshot a remote profile and restore it locally. |
 | `dbs pull [profile] --yes` | Skip only the local restore confirmation. |
+| `dbs pull [profile] --delete-after-restore` | Move the generated snapshot to the Trash after a successful local restore. |
 | `dbs snapshot --local` | Snapshot the database detected from the current Laravel or Prisma project. |
 | `dbs snapshot [profile]` | Snapshot the current project's default or selected profile. |
 | `dbs snapshot --project <project>` | Snapshot a project default from any directory. |
 | `dbs restore <snapshot>` | Restore a snapshot to the detected local database. |
 | `dbs restore <snapshot> --yes` | Skip only the local restore confirmation. |
+| `dbs restore <snapshot> --delete-after-restore` | Move the restored snapshot to the Trash after success. |
 | `dbs restore <snapshot> --to <profile>` | Restore to a remote profile in the current project with reinforced confirmation. |
 | `dbs list [--project <project>]` | List snapshots for the current or explicit project. |
 | `dbs delete <snapshot> [--project <project>]` | Move a snapshot and its metadata to the Trash. |
@@ -339,7 +345,7 @@ example.
 
 ## Snapshots
 
-Snapshots default to `~/DatabaseBackups`, or the effective `snapshots_dir`.
+Snapshots default to `~/BACKUPS_DB`, or the effective `snapshots_dir`.
 They are grouped by project or profile and named approximately:
 
 ```text

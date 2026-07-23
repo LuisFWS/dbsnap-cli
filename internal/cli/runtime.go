@@ -118,7 +118,7 @@ func resolveSnapshotsDir(value string) (string, error) {
 		if err != nil {
 			return "", errors.New("snapshot directory is not configured")
 		}
-		value = filepath.Join(home, "DatabaseBackups")
+		value = filepath.Join(home, "BACKUPS_DB")
 	}
 	return expandUserPath(value)
 }

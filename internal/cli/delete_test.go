@@ -18,7 +18,7 @@ func TestDeleteMovesSnapshotAndMetadataToTrash(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	record := saveTestSnapshot(t, filepath.Join(home, "DatabaseBackups"), "app", "production", "app")
+	record := saveTestSnapshot(t, filepath.Join(home, "BACKUPS_DB"), "app", "production", "app")
 	output := &bytes.Buffer{}
 	runtime := NewRuntime(strings.NewReader(""), output, &bytes.Buffer{})
 	cwd := t.TempDir()
@@ -38,7 +38,7 @@ func TestListFiltersSnapshotsByProject(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root := filepath.Join(home, "DatabaseBackups")
+	root := filepath.Join(home, "BACKUPS_DB")
 	appRecord := saveTestSnapshot(t, root, "app", "production", "app_db")
 	otherRecord := saveTestSnapshot(t, root, "other", "production", "other_db")
 	globalPath, err := config.GlobalPath()

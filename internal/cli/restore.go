@@ -7,6 +7,7 @@ import (
 
 	"github.com/LuisFWS/dbs/internal/connection"
 	"github.com/LuisFWS/dbs/internal/operations"
+	"github.com/LuisFWS/dbs/internal/snapshot"
 	"github.com/spf13/cobra"
 )
 
@@ -14,21 +15,23 @@ func newRestoreCommand(runtime *Runtime) *cobra.Command {
 	var toProfile string
 	var projectIDValue string
 	var assumeYes bool
+	var deleteAfterRestore bool
 	command := &cobra.Command{
 		Use:   "restore <snapshot>",
 		Short: "Restore a snapshot to a local or explicit remote destination",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runtime.runRestore(cmd.Context(), args[0], toProfile, projectIDValue, assumeYes)
+			return runtime.runRestore(cmd.Context(), args[0], toProfile, projectIDValue, assumeYes, deleteAfterRestore)
 		},
 	}
 	command.Flags().StringVar(&toProfile, "to", "", "explicit remote destination profile")
 	command.Flags().StringVar(&projectIDValue, "project", "", "project ID for an explicit remote destination")
 	command.Flags().BoolVarP(&assumeYes, "yes", "y", false, "confirm local database recreation and restore (never bypasses remote gates)")
+	command.Flags().BoolVar(&deleteAfterRestore, "delete-after-restore", false, "move the snapshot to the Trash after a successful restore")
 	return command
 }
 
-func (runtime *Runtime) runRestore(ctx context.Context, value, toProfile, requestedProject string, assumeYes bool) error {
+func (runtime *Runtime) runRestore(ctx context.Context, value, toProfile, requestedProject string, assumeYes, deleteAfterRestore bool) error {
 	if value == "" {
 		return errors.New("snapshot is required")
 	}
@@ -61,6 +64,18 @@ func (runtime *Runtime) runRestore(ctx context.Context, value, toProfile, reques
 	engine := runtime.engine(env, "")
 	if err := engine.Restore(ctx, path, destinationConnection, operations.RestoreOptions{Remote: remote, ToProfile: toProfile}, runtime.policy(assumeYes)); err != nil {
 		return err
+	}
+	if deleteAfterRestore {
+		record, err := snapshot.Load(path)
+		if err != nil {
+			return fmt.Errorf("restore completed, but the snapshot could not be loaded for cleanup: %w", err)
+		}
+		destination, err := moveSnapshotToTrash(record)
+		if err != nil {
+			return fmt.Errorf("restore completed, but the snapshot could not be moved to Trash: %w", err)
+		}
+		fmt.Fprintf(runtime.Out, "Restore completed; snapshot moved to Trash: %s\n", destination)
+		return nil
 	}
 	fmt.Fprintln(runtime.Out, "Restore completed")
 	return nil

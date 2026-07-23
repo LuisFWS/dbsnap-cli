@@ -17,10 +17,18 @@ const (
 	interactiveNewProject = "__dbs_new_project__"
 	interactiveLocal      = "__dbs_local_snapshot__"
 	interactiveExit       = "__dbs_exit__"
+	interactiveRepeat     = "__dbs_repeat__"
+	interactivePrevious   = "__dbs_previous__"
 )
 
 var errInteractiveExit = errors.New("interactive exit requested")
 var errInteractivePrevious = errors.New("interactive previous step requested")
+var errInteractiveRepeat = errors.New("interactive action repeat requested")
+
+type interactiveNextStepOptions struct {
+	RepeatLabel   string
+	PreviousLabel string
+}
 
 func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string) error {
 	switch action {
@@ -35,8 +43,15 @@ func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string)
 	case "config":
 		return runtime.interactiveConfigLoop()
 	case "doctor":
-		runtime.announceDirectCommand("dbs", "doctor")
-		return runtime.interactiveViewed("Diagnostics completed", runtime.runDoctor)
+		for {
+			runtime.announceDirectCommand("dbs", "doctor")
+			err := runtime.interactiveViewed("Diagnostics completed", runtime.runDoctor,
+				interactiveNextStepOptions{RepeatLabel: "Run diagnostics again"})
+			if errors.Is(err, errInteractiveRepeat) {
+				continue
+			}
+			return err
+		}
 	default:
 		return nil
 	}
@@ -53,29 +68,35 @@ func (runtime *Runtime) interactiveConfigLoop() error {
 }
 
 func (runtime *Runtime) interactiveSwitchProject() error {
-	projectIDValue, back, err := runtime.chooseProject("Select the active project", true)
-	if err != nil || back {
-		return err
-	}
-	global, path, err := runtime.loadGlobalConfig()
-	if err != nil {
-		return err
-	}
-	if _, exists := global.Projects[projectIDValue]; !exists {
-		if global.Projects == nil {
-			global.Projects = make(map[string]config.Project)
-		}
-		global.Projects[projectIDValue] = config.Project{}
-		if err := config.WriteGlobal(path, global); err != nil {
+	for {
+		projectIDValue, back, err := runtime.chooseProject("Select the active project", true)
+		if err != nil || back {
 			return err
 		}
+		global, path, err := runtime.loadGlobalConfig()
+		if err != nil {
+			return err
+		}
+		if _, exists := global.Projects[projectIDValue]; !exists {
+			if global.Projects == nil {
+				global.Projects = make(map[string]config.Project)
+			}
+			global.Projects[projectIDValue] = config.Project{}
+			if err := config.WriteGlobal(path, global); err != nil {
+				return err
+			}
+		}
+		runtime.activeProject = projectIDValue
+		runtime.beginInteractiveResult()
+		fmt.Fprintf(runtime.Out, "%s\n", ui.SuccessMessage("Active project changed to "+projectIDValue))
+		fmt.Fprintf(runtime.Out, "%s\n", ui.InfoMessage("Direct commands can select it with --project "+projectIDValue))
+		runtime.finishInteractiveResult()
+		err = runtime.interactiveNextStep(interactiveNextStepOptions{RepeatLabel: "Switch project again"})
+		if errors.Is(err, errInteractiveRepeat) {
+			continue
+		}
+		return err
 	}
-	runtime.activeProject = projectIDValue
-	runtime.beginInteractiveResult()
-	fmt.Fprintf(runtime.Out, "%s\n", ui.SuccessMessage("Active project changed to "+projectIDValue))
-	fmt.Fprintf(runtime.Out, "%s\n", ui.InfoMessage("Direct commands can select it with --project "+projectIDValue))
-	runtime.finishInteractiveResult()
-	return nil
 }
 
 func (runtime *Runtime) interactiveProjectID() string {
@@ -112,30 +133,33 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	action := ""
 	for {
-		env, err := runtime.environmentForProject(projectIDValue)
-		if err != nil {
-			return err
-		}
-		choices := []ui.Choice{
-			{Label: "List snapshots", Value: "list"},
-			{Label: "Create snapshot", Value: "create"},
-		}
-		if env.context != nil {
-			if _, err := runtime.resolveLocal(env); err == nil {
-				choices = append(choices, ui.Choice{Label: "Restore to current local database", Value: "restore-local"})
+		if action == "" {
+			env, err := runtime.environmentForProject(projectIDValue)
+			if err != nil {
+				return err
 			}
-		}
-		if len(env.effective.Connections) > 0 {
-			choices = append(choices, ui.Choice{Label: "Restore to saved connection", Value: "restore-connection"})
-		}
-		choices = append(choices,
-			ui.Choice{Label: "Delete snapshot", Value: "delete"},
-			ui.Choice{Label: "← Back to main menu", Value: interactiveBack},
-		)
-		action, err := runtime.choose("Snapshots", choices)
-		if err != nil || action == interactiveBack {
-			return err
+			choices := []ui.Choice{
+				{Label: "List snapshots", Value: "list"},
+				{Label: "Create snapshot", Value: "create"},
+			}
+			if env.context != nil {
+				if _, err := runtime.resolveLocal(env); err == nil {
+					choices = append(choices, ui.Choice{Label: "Restore to current local database", Value: "restore-local"})
+				}
+			}
+			if len(env.effective.Connections) > 0 {
+				choices = append(choices, ui.Choice{Label: "Restore to saved connection", Value: "restore-connection"})
+			}
+			choices = append(choices,
+				ui.Choice{Label: "Delete snapshot", Value: "delete"},
+				ui.Choice{Label: "← Back to main menu", Value: interactiveBack},
+			)
+			action, err = runtime.choose("Snapshots", choices)
+			if err != nil || action == interactiveBack {
+				return err
+			}
 		}
 		var actionErr error
 		switch action {
@@ -147,7 +171,9 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 			}
 			fmt.Fprintf(runtime.Out, "\n%s\n", ui.InfoMessage("Snapshots listed for "+projectIDValue))
 			runtime.finishInteractiveResult()
-			actionErr = runtime.interactiveNextStep()
+			actionErr = runtime.interactiveNextStep(interactiveNextStepOptions{
+				RepeatLabel: "Refresh snapshot list", PreviousLabel: "Back to snapshots",
+			})
 		case "create":
 			actionErr = runtime.interactiveCreateSnapshot(ctx, projectIDValue)
 		case "restore-local":
@@ -157,7 +183,11 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 		case "delete":
 			actionErr = runtime.interactiveDeleteSnapshot(projectIDValue)
 		}
+		if errors.Is(actionErr, errInteractiveRepeat) {
+			continue
+		}
 		if errors.Is(actionErr, errInteractivePrevious) {
+			action = ""
 			continue
 		}
 		return actionErr
@@ -165,29 +195,33 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 }
 
 func (runtime *Runtime) interactiveConnections() error {
+	action := ""
 	for {
-		action, err := runtime.choose("Connections", []ui.Choice{
-			{Label: "List connections", Value: "list"},
-			{Label: "Add connection", Value: "add"},
-			{Label: "Edit connection", Value: "edit"},
-			{Label: "Remove connection", Value: "remove"},
-			{Label: "Validate connection", Value: "test"},
-			{Label: "← Back to main menu", Value: interactiveBack},
-		})
-		if err != nil || action == interactiveBack {
-			return err
+		if action == "" {
+			var err error
+			action, err = runtime.choose("Connections", []ui.Choice{
+				{Label: "List connections", Value: "list"},
+				{Label: "Add connection", Value: "add"},
+				{Label: "Edit connection", Value: "edit"},
+				{Label: "Remove connection", Value: "remove"},
+				{Label: "Validate connection", Value: "test"},
+				{Label: "← Back to main menu", Value: interactiveBack},
+			})
+			if err != nil || action == interactiveBack {
+				return err
+			}
 		}
 		projectIDValue, err := runtime.requireInteractiveProject()
 		if err != nil {
 			return err
 		}
+		var actionErr error
 		if action == "list" {
 			runtime.announceDirectCommand("dbs", "connections", "list", "--project", projectIDValue)
-			return runtime.interactiveViewed("Connections listed for "+projectIDValue, func() error {
+			actionErr = runtime.interactiveViewed("Connections listed for "+projectIDValue, func() error {
 				return runtime.runConnections(projectIDValue)
-			})
-		}
-		if action == "add" {
+			}, interactiveNextStepOptions{RepeatLabel: "Refresh connection list", PreviousLabel: "Back to connections"})
+		} else if action == "add" {
 			name, err := runtime.promptUI("Connection name, for example production")
 			if err != nil {
 				return err
@@ -196,35 +230,44 @@ func (runtime *Runtime) interactiveConnections() error {
 				return err
 			}
 			runtime.announceDirectCommand("dbs", "connections", "add", name, "--project", projectIDValue)
-			return runtime.interactiveChanged("Connection "+projectIDValue+"/"+name+" saved", func() error {
+			actionErr = runtime.interactiveChanged("Connection "+projectIDValue+"/"+name+" saved", func() error {
 				return runtime.runConnectionAdd(name, projectIDValue)
-			})
+			}, interactiveNextStepOptions{RepeatLabel: "Add another connection", PreviousLabel: "Back to connections"})
+		} else {
+			profile, back, err := runtime.chooseProfile(projectIDValue, "Select a connection", false)
+			if err != nil {
+				return err
+			}
+			if back {
+				action = ""
+				continue
+			}
+			switch action {
+			case "edit":
+				runtime.announceDirectCommand("dbs", "connections", "edit", profile, "--project", projectIDValue)
+				actionErr = runtime.interactiveChanged("Connection "+projectIDValue+"/"+profile+" updated", func() error {
+					return runtime.runConnectionEdit(profile, projectIDValue)
+				}, interactiveNextStepOptions{RepeatLabel: "Edit another connection", PreviousLabel: "Back to connections"})
+			case "remove":
+				runtime.announceDirectCommand("dbs", "connections", "remove", profile, "--project", projectIDValue)
+				actionErr = runtime.interactiveChanged("Connection "+projectIDValue+"/"+profile+" removed", func() error {
+					return runtime.runConnectionRemove(profile, projectIDValue, false)
+				}, interactiveNextStepOptions{RepeatLabel: "Remove another connection", PreviousLabel: "Back to connections"})
+			case "test":
+				runtime.announceDirectCommand("dbs", "connections", "test", profile, "--project", projectIDValue)
+				actionErr = runtime.interactiveViewed("Connection "+projectIDValue+"/"+profile+" validated", func() error {
+					return runtime.runConnectionTest(profile, projectIDValue)
+				}, interactiveNextStepOptions{RepeatLabel: "Validate another connection", PreviousLabel: "Back to connections"})
+			}
 		}
-
-		profile, back, err := runtime.chooseProfile(projectIDValue, "Select a connection", false)
-		if err != nil {
-			return err
-		}
-		if back {
+		if errors.Is(actionErr, errInteractiveRepeat) {
 			continue
 		}
-		switch action {
-		case "edit":
-			runtime.announceDirectCommand("dbs", "connections", "edit", profile, "--project", projectIDValue)
-			return runtime.interactiveChanged("Connection "+projectIDValue+"/"+profile+" updated", func() error {
-				return runtime.runConnectionEdit(profile, projectIDValue)
-			})
-		case "remove":
-			runtime.announceDirectCommand("dbs", "connections", "remove", profile, "--project", projectIDValue)
-			return runtime.interactiveChanged("Connection "+projectIDValue+"/"+profile+" removed", func() error {
-				return runtime.runConnectionRemove(profile, projectIDValue, false)
-			})
-		case "test":
-			runtime.announceDirectCommand("dbs", "connections", "test", profile, "--project", projectIDValue)
-			return runtime.interactiveViewed("Connection "+projectIDValue+"/"+profile+" validated", func() error {
-				return runtime.runConnectionTest(profile, projectIDValue)
-			})
+		if errors.Is(actionErr, errInteractivePrevious) {
+			action = ""
+			continue
 		}
+		return actionErr
 	}
 }
 
@@ -266,7 +309,8 @@ func (runtime *Runtime) interactiveConfig() error {
 	switch action {
 	case "init":
 		runtime.announceDirectCommand("dbs", "init")
-		return runtime.interactiveChanged("Current project initialized", runtime.runInit)
+		return runtime.interactiveChanged("Current project initialized", runtime.runInit,
+			interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
 	case "add-current-connection":
 		if loadErr != nil || env.context == nil || env.effective.ProjectID == "" {
 			return errors.New("initialize the current project before adding a connection")
@@ -281,10 +325,11 @@ func (runtime *Runtime) interactiveConfig() error {
 		runtime.announceDirectCommand("dbs", "connections", "add", name, "--project", env.effective.ProjectID)
 		return runtime.interactiveChanged("Connection "+env.effective.ProjectID+"/"+name+" saved", func() error {
 			return runtime.runConnectionAdd(name, env.effective.ProjectID)
-		})
+		}, interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
 	case "show":
 		runtime.announceDirectCommand("dbs", "config", "show")
-		return runtime.interactiveViewed("Effective configuration displayed", runtime.runConfigShow)
+		return runtime.interactiveViewed("Effective configuration displayed", runtime.runConfigShow,
+			interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
 	case "default-source":
 		projectIDValue, err := runtime.requireInteractiveProject()
 		if err != nil {
@@ -300,7 +345,7 @@ func (runtime *Runtime) interactiveConfig() error {
 		runtime.announceDirectCommand("dbs", "config", "set", "default-source", profile, "--project", projectIDValue)
 		return runtime.interactiveChanged("Default connection for "+projectIDValue+" set to "+profile, func() error {
 			return runtime.runConfigSet("default-source", profile, projectIDValue)
-		})
+		}, interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
 	case "snapshots-dir":
 		value, err := runtime.promptUI("Global snapshot directory")
 		if err != nil {
@@ -309,7 +354,7 @@ func (runtime *Runtime) interactiveConfig() error {
 		runtime.announceDirectCommand("dbs", "config", "set", action, value)
 		return runtime.interactiveChanged("Global snapshot directory updated", func() error {
 			return runtime.runConfigSet(action, value, "")
-		})
+		}, interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
 	case "project-snapshots-dir", "local-url-var", "local-driver-var":
 		value, err := runtime.promptUI(interactiveConfigPrompt(action))
 		if err != nil {
@@ -318,12 +363,12 @@ func (runtime *Runtime) interactiveConfig() error {
 		runtime.announceDirectCommand("dbs", "config", "set", action, value)
 		return runtime.interactiveChanged("Project setting "+action+" updated", func() error {
 			return runtime.runConfigSet(action, value, "")
-		})
+		}, interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
 	case "local-resolver":
 		runtime.announceDirectCommand("dbs", "config", "set", "local-resolver", "auto")
 		return runtime.interactiveChanged("Local resolver set to auto", func() error {
 			return runtime.runConfigSet("local-resolver", "auto", "")
-		})
+		}, interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
 	default:
 		return nil
 	}
@@ -343,23 +388,40 @@ func interactiveConfigPrompt(key string) string {
 }
 
 func (runtime *Runtime) interactivePull(ctx context.Context) error {
-	env, err := runtime.load(true)
-	if err != nil {
-		return err
+	for {
+		env, err := runtime.load(true)
+		if err != nil {
+			return err
+		}
+		projectIDValue := env.effective.ProjectID
+		activeProject := runtime.interactiveProjectID()
+		if activeProject != "" && activeProject != projectIDValue {
+			return fmt.Errorf("active project is %q, but the current directory belongs to %q; switch back before synchronizing the local database", activeProject, projectIDValue)
+		}
+		profile, back, err := runtime.chooseProfile(projectIDValue, "Select the remote source", false)
+		if err != nil || back {
+			return err
+		}
+		deleteAfterRestore, back, err := runtime.chooseRestoreRetention()
+		if err != nil {
+			return err
+		}
+		if back {
+			continue
+		}
+		arguments := []string{"dbs", "pull", profile}
+		if deleteAfterRestore {
+			arguments = append(arguments, "--delete-after-restore")
+		}
+		runtime.announceDirectCommand(arguments...)
+		actionErr := runtime.interactiveChanged("Local database synchronized from "+projectIDValue+"/"+profile, func() error {
+			return runtime.runPull(ctx, profile, false, deleteAfterRestore)
+		}, interactiveNextStepOptions{RepeatLabel: "Synchronize again"})
+		if errors.Is(actionErr, errInteractiveRepeat) {
+			continue
+		}
+		return actionErr
 	}
-	projectIDValue := env.effective.ProjectID
-	activeProject := runtime.interactiveProjectID()
-	if activeProject != "" && activeProject != projectIDValue {
-		return fmt.Errorf("active project is %q, but the current directory belongs to %q; switch back before synchronizing the local database", activeProject, projectIDValue)
-	}
-	profile, back, err := runtime.chooseProfile(projectIDValue, "Select the remote source", false)
-	if err != nil || back {
-		return err
-	}
-	runtime.announceDirectCommand("dbs", "pull", profile)
-	return runtime.interactiveChanged("Local database synchronized from "+projectIDValue+"/"+profile, func() error {
-		return runtime.runPull(ctx, profile, false)
-	})
 }
 
 func (runtime *Runtime) interactiveCreateSnapshot(ctx context.Context, projectIDValue string) error {
@@ -396,13 +458,13 @@ func (runtime *Runtime) interactiveCreateSnapshot(ctx context.Context, projectID
 		runtime.announceDirectCommand("dbs", "snapshot", "--local")
 		return runtime.interactiveChanged("Snapshot created from "+projectIDValue+" local database", func() error {
 			return runtime.runLocalSnapshot(ctx)
-		})
+		}, interactiveNextStepOptions{RepeatLabel: "Create another snapshot", PreviousLabel: "Back to snapshots"})
 	}
 	profile := strings.TrimPrefix(selected, "profile:")
 	runtime.announceDirectCommand("dbs", "snapshot", profile, "--project", projectIDValue)
 	return runtime.interactiveChanged("Snapshot created from "+projectIDValue+"/"+profile, func() error {
 		return runtime.runSnapshot(ctx, profile, projectIDValue)
-	})
+	}, interactiveNextStepOptions{RepeatLabel: "Create another snapshot", PreviousLabel: "Back to snapshots"})
 }
 
 func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue string, toConnection bool) error {
@@ -442,10 +504,21 @@ func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue s
 			if env.context == nil {
 				return fmt.Errorf("project %q is not the current local project", projectIDValue)
 			}
-			runtime.announceDirectCommand("dbs", "restore", path)
+			deleteAfterRestore, back, err := runtime.chooseRestoreRetention()
+			if err != nil {
+				return err
+			}
+			if back {
+				continue
+			}
+			arguments := []string{"dbs", "restore", path}
+			if deleteAfterRestore {
+				arguments = append(arguments, "--delete-after-restore")
+			}
+			runtime.announceDirectCommand(arguments...)
 			return runtime.interactiveChanged("Snapshot restored to the local database", func() error {
-				return runtime.runRestore(ctx, path, "", "", false)
-			})
+				return runtime.runRestore(ctx, path, "", "", false, deleteAfterRestore)
+			}, interactiveNextStepOptions{RepeatLabel: "Restore another snapshot", PreviousLabel: "Back to snapshots"})
 		}
 		profile, back, err := runtime.chooseProfile(projectIDValue, "Select the destination connection", false)
 		if err != nil {
@@ -454,11 +527,37 @@ func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue s
 		if back {
 			continue
 		}
-		runtime.announceDirectCommand("dbs", "restore", path, "--to", profile, "--project", projectIDValue)
+		deleteAfterRestore, back, err := runtime.chooseRestoreRetention()
+		if err != nil {
+			return err
+		}
+		if back {
+			continue
+		}
+		arguments := []string{"dbs", "restore", path, "--to", profile, "--project", projectIDValue}
+		if deleteAfterRestore {
+			arguments = append(arguments, "--delete-after-restore")
+		}
+		runtime.announceDirectCommand(arguments...)
 		return runtime.interactiveChanged("Snapshot restored to "+projectIDValue+"/"+profile, func() error {
-			return runtime.runRestore(ctx, path, profile, projectIDValue, false)
-		})
+			return runtime.runRestore(ctx, path, profile, projectIDValue, false, deleteAfterRestore)
+		}, interactiveNextStepOptions{RepeatLabel: "Restore another snapshot", PreviousLabel: "Back to snapshots"})
 	}
+}
+
+func (runtime *Runtime) chooseRestoreRetention() (bool, bool, error) {
+	selected, err := runtime.choose("After a successful restore", []ui.Choice{
+		{Label: "Keep snapshot", Value: "keep"},
+		{Label: "Move snapshot to Trash", Value: "delete"},
+		{Label: "← Back", Value: interactiveBack},
+	})
+	if err != nil {
+		return false, false, err
+	}
+	if selected == interactiveBack {
+		return false, true, nil
+	}
+	return selected == "delete", false, nil
 }
 
 func (runtime *Runtime) interactiveDeleteSnapshot(projectIDValue string) error {
@@ -493,7 +592,7 @@ func (runtime *Runtime) interactiveDeleteSnapshot(projectIDValue string) error {
 	runtime.announceDirectCommand("dbs", "delete", path, "--project", projectIDValue)
 	return runtime.interactiveChanged("Snapshot moved to Trash", func() error {
 		return runtime.runDelete(path, projectIDValue, false)
-	})
+	}, interactiveNextStepOptions{RepeatLabel: "Delete another snapshot", PreviousLabel: "Back to snapshots"})
 }
 
 func (runtime *Runtime) chooseProject(title string, allowCreate bool) (string, bool, error) {
@@ -627,24 +726,24 @@ func (runtime *Runtime) announceDirectCommand(arguments ...string) {
 	runtime.directCommand = strings.Join(parts, " ")
 }
 
-func (runtime *Runtime) interactiveChanged(message string, operation func() error) error {
+func (runtime *Runtime) interactiveChanged(message string, operation func() error, options ...interactiveNextStepOptions) error {
 	if err := operation(); err != nil {
 		runtime.finishInteractiveResult()
 		return err
 	}
 	fmt.Fprintf(runtime.Out, "\n%s\n", ui.SuccessMessage(message))
 	runtime.finishInteractiveResult()
-	return runtime.interactiveNextStep()
+	return runtime.interactiveNextStep(options...)
 }
 
-func (runtime *Runtime) interactiveViewed(message string, operation func() error) error {
+func (runtime *Runtime) interactiveViewed(message string, operation func() error, options ...interactiveNextStepOptions) error {
 	if err := operation(); err != nil {
 		runtime.finishInteractiveResult()
 		return err
 	}
 	fmt.Fprintf(runtime.Out, "\n%s\n", ui.InfoMessage(message))
 	runtime.finishInteractiveResult()
-	return runtime.interactiveNextStep()
+	return runtime.interactiveNextStep(options...)
 }
 
 func (runtime *Runtime) beginInteractiveResult() {
@@ -667,21 +766,36 @@ func (runtime *Runtime) finishInteractiveResult() {
 	_ = writer.Close()
 }
 
-func (runtime *Runtime) interactiveNextStep() error {
+func (runtime *Runtime) interactiveNextStep(options ...interactiveNextStepOptions) error {
 	note := ""
 	if runtime.directCommand != "" {
 		note = ui.CommandMessage(runtime.directCommand)
 		runtime.directCommand = ""
 	}
-	selected, err := runtime.chooseWithNote("Next step", []ui.Choice{
-		{Label: "Back to main menu", Value: interactiveBack},
-		{Label: "Exit DBS", Value: interactiveExit},
-	}, note)
+	choices := make([]ui.Choice, 0, 4)
+	if len(options) > 0 {
+		if options[0].RepeatLabel != "" {
+			choices = append(choices, ui.Choice{Label: options[0].RepeatLabel, Value: interactiveRepeat})
+		}
+		if options[0].PreviousLabel != "" {
+			choices = append(choices, ui.Choice{Label: options[0].PreviousLabel, Value: interactivePrevious})
+		}
+	}
+	choices = append(choices,
+		ui.Choice{Label: "Back to main menu", Value: interactiveBack},
+		ui.Choice{Label: "Exit DBS", Value: interactiveExit},
+	)
+	selected, err := runtime.chooseWithNote("Next step", choices, note)
 	if err != nil {
 		return err
 	}
-	if selected == interactiveExit {
+	switch selected {
+	case interactiveExit:
 		return errInteractiveExit
+	case interactiveRepeat:
+		return errInteractiveRepeat
+	case interactivePrevious:
+		return errInteractivePrevious
 	}
 	return nil
 }
