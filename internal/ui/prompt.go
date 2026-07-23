@@ -39,7 +39,7 @@ func choose(title string, choices []Choice, note string) (string, error) {
 	}
 	if os.Getenv("TERM") == "dumb" {
 		if note != "" {
-			_, _ = os.Stderr.WriteString(note + "\n\n")
+			_, _ = os.Stderr.WriteString(RenderDivider(resultDividerWidth(os.Stderr)) + "\n\n" + note + "\n\n")
 		}
 		options := make([]huh.Option[string], 0, len(choices))
 		for _, choice := range choices {

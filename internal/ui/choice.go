@@ -75,7 +75,7 @@ func (menu choiceMenu) View() string {
 	}
 	view := RenderChoiceMenuBlock(menu.title, strings.Join(lines, "\n"), menu.choiceWidth())
 	if menu.note != "" {
-		view += "\n\n" + menu.note
+		view += "\n\n" + RenderDivider(dividerWidth(menu.width)) + "\n\n" + menu.note
 	}
 	return view + "\n\n" + RenderChoiceFooter() + "\n"
 }

@@ -9,9 +9,8 @@ import (
 )
 
 type ResultWriter struct {
-	output       io.Writer
-	lineStart    bool
-	dividerWidth int
+	output    io.Writer
+	lineStart bool
 }
 
 func NewResultWriter(output io.Writer) *ResultWriter {
@@ -19,8 +18,9 @@ func NewResultWriter(output io.Writer) *ResultWriter {
 }
 
 func newResultWriter(output io.Writer, dividerWidth int) *ResultWriter {
+	fmt.Fprintln(output, RenderDivider(dividerWidth))
 	fmt.Fprintln(output, RenderResultTitle())
-	return &ResultWriter{output: output, lineStart: true, dividerWidth: dividerWidth}
+	return &ResultWriter{output: output, lineStart: true}
 }
 
 func (writer *ResultWriter) Write(content []byte) (int, error) {
@@ -49,29 +49,20 @@ func (writer *ResultWriter) Close() error {
 			return err
 		}
 	}
-	if _, err := fmt.Fprintln(writer.output); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintln(writer.output, RenderResultDivider(writer.dividerWidth)); err != nil {
-		return err
-	}
 	_, err := fmt.Fprintln(writer.output)
 	return err
 }
 
 func resultDividerWidth(output io.Writer) int {
-	const fallbackWidth = 60
-
 	file, ok := output.(*os.File)
 	if !ok || !term.IsTerminal(int(file.Fd())) {
-		return fallbackWidth
+		return dividerWidth(0)
 	}
 
 	width, _, err := term.GetSize(int(file.Fd()))
-	if err != nil || width <= 1 {
-		return fallbackWidth
+	if err != nil {
+		return dividerWidth(0)
 	}
 
-	// Leave the final terminal column empty to prevent automatic line wrapping.
-	return width - 1
+	return dividerWidth(width)
 }

@@ -87,11 +87,20 @@ func RenderResultPrefix() string {
 	return titleStyle.Render("│") + " "
 }
 
-func RenderResultDivider(width int) string {
+func RenderDivider(width int) string {
 	if width < 1 {
 		return ""
 	}
 	return mutedStyle.Render(strings.Repeat("─", width))
+}
+
+func dividerWidth(terminalWidth int) int {
+	const fallbackWidth = 60
+	if terminalWidth <= 1 {
+		return fallbackWidth
+	}
+	// Leave the final terminal column empty to prevent automatic line wrapping.
+	return terminalWidth - 1
 }
 
 func RenderSectionTitle(title string) string {
