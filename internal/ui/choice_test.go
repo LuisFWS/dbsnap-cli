@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -25,6 +26,14 @@ func TestChoiceMenuIncludesMarkerAndPaddingWhenSizingLongItems(t *testing.T) {
 	view := newChoiceMenu("Select the snapshot source", []Choice{{Label: label, Value: "local"}}).View()
 
 	require.Contains(t, view, "● "+label)
+}
+
+func TestChoiceMenuDisplaysNoteBelowMenuAndAboveShortcuts(t *testing.T) {
+	note := CommandMessage("dbs connections list --project crm-basic")
+	view := newChoiceMenuWithNote("Next step", []Choice{{Label: "Back to main menu", Value: "back"}}, note).View()
+
+	require.Less(t, strings.Index(view, "Back to main menu"), strings.Index(view, "Equivalent direct command"))
+	require.Less(t, strings.Index(view, "Equivalent direct command"), strings.Index(view, "↑/↓ navigate"))
 }
 
 func TestChoiceMenuTreatsLeftAsBack(t *testing.T) {

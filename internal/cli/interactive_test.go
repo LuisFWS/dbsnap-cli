@@ -74,9 +74,8 @@ func TestAnnounceDirectCommandQuotesArgumentsForCopying(t *testing.T) {
 
 	runtime.announceDirectCommand("dbs", "config", "set", "snapshots-dir", "/tmp/My Backups")
 
-	require.Contains(t, output.String(), "Equivalent direct command")
-	require.Contains(t, output.String(), "$ dbs config set snapshots-dir '/tmp/My Backups'")
 	require.Contains(t, output.String(), "RESULT")
+	require.Equal(t, "dbs config set snapshots-dir '/tmp/My Backups'", runtime.directCommand)
 }
 
 func TestInteractiveNextStepCanExitDBS(t *testing.T) {

@@ -624,7 +624,7 @@ func (runtime *Runtime) announceDirectCommand(arguments ...string) {
 	for _, argument := range arguments {
 		parts = append(parts, shellArgument(argument))
 	}
-	fmt.Fprintf(runtime.Out, "%s\n\n", ui.CommandMessage(strings.Join(parts, " ")))
+	runtime.directCommand = strings.Join(parts, " ")
 }
 
 func (runtime *Runtime) interactiveChanged(message string, operation func() error) error {
@@ -668,10 +668,15 @@ func (runtime *Runtime) finishInteractiveResult() {
 }
 
 func (runtime *Runtime) interactiveNextStep() error {
-	selected, err := runtime.choose("Next step", []ui.Choice{
+	note := ""
+	if runtime.directCommand != "" {
+		note = ui.CommandMessage(runtime.directCommand)
+		runtime.directCommand = ""
+	}
+	selected, err := runtime.chooseWithNote("Next step", []ui.Choice{
 		{Label: "Back to main menu", Value: interactiveBack},
 		{Label: "Exit DBS", Value: interactiveExit},
-	})
+	}, note)
 	if err != nil {
 		return err
 	}
@@ -679,6 +684,23 @@ func (runtime *Runtime) interactiveNextStep() error {
 		return errInteractiveExit
 	}
 	return nil
+}
+
+func (runtime *Runtime) chooseWithNote(title string, choices []ui.Choice, note string) (string, error) {
+	if runtime.Choose != nil {
+		if note != "" {
+			fmt.Fprintf(runtime.Out, "%s\n\n", note)
+		}
+		return runtime.choose(title, choices)
+	}
+	selected, err := ui.ChooseWithNote(title, choices, note)
+	if errors.Is(err, ui.ErrBack) {
+		return interactiveBack, nil
+	}
+	if errors.Is(err, ui.ErrExit) {
+		return "", errInteractiveExit
+	}
+	return selected, err
 }
 
 func shellArgument(value string) string {

@@ -19,10 +19,15 @@ type choiceMenu struct {
 	exit      bool
 	done      bool
 	width     int
+	note      string
 }
 
 func newChoiceMenu(title string, choices []Choice) choiceMenu {
 	return choiceMenu{title: title, choices: choices}
+}
+
+func newChoiceMenuWithNote(title string, choices []Choice, note string) choiceMenu {
+	return choiceMenu{title: title, choices: choices, note: note}
 }
 
 func (choiceMenu) Init() tea.Cmd { return nil }
@@ -68,8 +73,11 @@ func (menu choiceMenu) View() string {
 	for index, choice := range menu.choices {
 		lines = append(lines, RenderMenuItem(choice.Label, index == menu.cursor, false))
 	}
-	return RenderChoiceMenuBlock(menu.title, strings.Join(lines, "\n"), menu.choiceWidth()) +
-		"\n\n" + RenderChoiceFooter() + "\n"
+	view := RenderChoiceMenuBlock(menu.title, strings.Join(lines, "\n"), menu.choiceWidth())
+	if menu.note != "" {
+		view += "\n\n" + menu.note
+	}
+	return view + "\n\n" + RenderChoiceFooter() + "\n"
 }
 
 func (menu choiceMenu) choiceWidth() int {
@@ -92,8 +100,8 @@ func (menu choiceMenu) choiceWidth() int {
 	return width
 }
 
-func runChoiceMenu(title string, choices []Choice) (string, error) {
-	result, err := tea.NewProgram(newChoiceMenu(title, choices), tea.WithOutput(os.Stderr)).Run()
+func runChoiceMenu(title string, choices []Choice, note string) (string, error) {
+	result, err := tea.NewProgram(newChoiceMenuWithNote(title, choices, note), tea.WithOutput(os.Stderr)).Run()
 	if err != nil {
 		return "", err
 	}

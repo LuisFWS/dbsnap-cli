@@ -26,10 +26,21 @@ func Prompt(title string) (string, error) {
 }
 
 func Choose(title string, choices []Choice) (string, error) {
+	return choose(title, choices, "")
+}
+
+func ChooseWithNote(title string, choices []Choice, note string) (string, error) {
+	return choose(title, choices, note)
+}
+
+func choose(title string, choices []Choice, note string) (string, error) {
 	if len(choices) == 0 {
 		return "", errors.New("no options are available")
 	}
 	if os.Getenv("TERM") == "dumb" {
+		if note != "" {
+			_, _ = os.Stderr.WriteString(note + "\n\n")
+		}
 		options := make([]huh.Option[string], 0, len(choices))
 		for _, choice := range choices {
 			options = append(options, huh.NewOption(choice.Label, choice.Value))
@@ -39,7 +50,7 @@ func Choose(title string, choices []Choice) (string, error) {
 		form := huh.NewForm(huh.NewGroup(selectField)).WithTheme(huh.ThemeCatppuccin())
 		return value, normalizeFormError(form.Run())
 	}
-	return runChoiceMenu(title, choices)
+	return runChoiceMenu(title, choices, note)
 }
 
 func normalizeFormError(err error) error {

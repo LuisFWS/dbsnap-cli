@@ -34,6 +34,7 @@ type Runtime struct {
 	reader        *bufio.Reader
 	resultOutput  io.Writer
 	resultWriter  *ui.ResultWriter
+	directCommand string
 }
 
 type environment struct {
@@ -45,7 +46,7 @@ type environment struct {
 func NewRuntime(in io.Reader, out, errOut io.Writer) *Runtime {
 	return &Runtime{
 		In: in, Out: out, ErrOut: errOut, Getwd: os.Getwd, LookPath: exec.LookPath,
-		Choose: ui.Choose, PromptValue: ui.Prompt, Clients: operations.DefaultClientFactory,
+		PromptValue: ui.Prompt, Clients: operations.DefaultClientFactory,
 	}
 }
 
