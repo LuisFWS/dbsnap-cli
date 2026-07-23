@@ -23,7 +23,7 @@ func newPullCommand(runtime *Runtime) *cobra.Command {
 			return runtime.runPull(cmd.Context(), profile, assumeYes)
 		},
 	}
-	command.Flags().BoolVarP(&assumeYes, "yes", "y", false, "confirm the local restore")
+	command.Flags().BoolVarP(&assumeYes, "yes", "y", false, "confirm local database recreation and restore")
 	return command
 }
 
@@ -46,7 +46,7 @@ func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes b
 	if err != nil {
 		return err
 	}
-	runtime.printPlan("Plan: remote snapshot followed by destructive local restore", &source, &local, "")
+	runtime.printPlan("Plan: remote snapshot followed by local database recreation and restore", &source, &local, "")
 	engine := runtime.engine(env, profile)
 	engine.Metadata.ClientVersion = database.DumpClientVersion(ctx, source.Driver)
 	record, err := engine.Pull(ctx, source, local, runtime.policy(assumeYes))

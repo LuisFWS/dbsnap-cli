@@ -18,7 +18,11 @@ type Runner interface {
 
 type Client interface {
 	Dump(context.Context, connection.Connection, string) error
-	Restore(context.Context, connection.Connection, string) error
+	Restore(context.Context, connection.Connection, string, RestoreOptions) error
+}
+
+type RestoreOptions struct {
+	RecreateDatabase bool
 }
 
 type ExecRunner struct{}
@@ -30,7 +34,7 @@ func (ExecRunner) Run(ctx context.Context, name string, args, environment []stri
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
 	if err := command.Run(); err != nil {
-		return fmt.Errorf("database client %s failed", name)
+		return fmt.Errorf("database client %s failed: %w", name, err)
 	}
 	return nil
 }

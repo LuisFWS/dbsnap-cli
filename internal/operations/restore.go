@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbs/internal/database"
 	"github.com/LuisFWS/dbs/internal/snapshot"
 )
 
@@ -43,7 +44,7 @@ func (engine Engine) Restore(ctx context.Context, path string, destination conne
 			return errors.New("typed database name does not match the remote destination")
 		}
 	} else {
-		confirmed, err := confirmLocal(policy, "Restore this snapshot to the detected local database?")
+		confirmed, err := confirmLocal(policy, "Stop local app/workers, then drop and recreate the detected database and restore this snapshot?")
 		if err != nil {
 			return err
 		}
@@ -58,5 +59,5 @@ func (engine Engine) Restore(ctx context.Context, path string, destination conne
 	if err != nil {
 		return err
 	}
-	return client.Restore(ctx, destination, record.Path)
+	return client.Restore(ctx, destination, record.Path, database.RestoreOptions{RecreateDatabase: !options.Remote})
 }

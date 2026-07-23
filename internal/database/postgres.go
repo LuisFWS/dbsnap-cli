@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/LuisFWS/dbs/internal/connection"
 )
@@ -19,11 +20,20 @@ func (client PostgresClient) Dump(ctx context.Context, source connection.Connect
 	return client.Runner.Run(ctx, "pg_dump", PostgresDumpArgs(source, file), passwordEnv("PGPASSWORD", source.Password), nil)
 }
 
-func (client PostgresClient) Restore(ctx context.Context, destination connection.Connection, file string) error {
+func (client PostgresClient) Restore(ctx context.Context, destination connection.Connection, file string, options RestoreOptions) error {
 	if destination.Driver != connection.DriverPostgres {
 		return errors.New("PostgreSQL client received an incompatible connection")
 	}
-	return client.Runner.Run(ctx, "pg_restore", PostgresRestoreArgs(destination, file), passwordEnv("PGPASSWORD", destination.Password), nil)
+	environment := passwordEnv("PGPASSWORD", destination.Password)
+	if options.RecreateDatabase {
+		if err := client.Runner.Run(ctx, "psql", PostgresResetArgs(destination), environment, nil); err != nil {
+			return fmt.Errorf("could not recreate local PostgreSQL database %q: %w", destination.Database, err)
+		}
+	}
+	if err := client.Runner.Run(ctx, "pg_restore", PostgresRestoreArgs(destination, file, options), environment, nil); err != nil {
+		return fmt.Errorf("could not restore PostgreSQL snapshot into database %q: %w", destination.Database, err)
+	}
+	return nil
 }
 
 func PostgresDumpArgs(source connection.Connection, file string) []string {
@@ -32,10 +42,36 @@ func PostgresDumpArgs(source connection.Connection, file string) []string {
 	return append(args, "--file="+file, source.Database)
 }
 
-func PostgresRestoreArgs(destination connection.Connection, file string) []string {
-	args := []string{"--clean", "--if-exists", "--no-owner", "--no-acl"}
+func PostgresRestoreArgs(destination connection.Connection, file string, options RestoreOptions) []string {
+	args := []string{"--no-owner", "--no-acl", "--exit-on-error", "--single-transaction"}
+	if !options.RecreateDatabase {
+		args = append(args, "--clean", "--if-exists")
+	}
 	args = appendConnectionArgs(args, destination)
 	return append(args, "--dbname="+destination.Database, file)
+}
+
+func PostgresResetArgs(destination connection.Connection) []string {
+	maintenanceDatabase := "postgres"
+	if destination.Database == maintenanceDatabase {
+		maintenanceDatabase = "template1"
+	}
+	identifier := postgresIdentifier(destination.Database)
+	args := []string{"--no-psqlrc", "--set=ON_ERROR_STOP=1"}
+	args = appendConnectionArgs(args, destination)
+	args = append(args,
+		"--dbname="+maintenanceDatabase,
+		"--command=DROP DATABASE IF EXISTS "+identifier+" WITH (FORCE)",
+	)
+	create := "CREATE DATABASE " + identifier
+	if destination.Username != "" {
+		create += " OWNER " + postgresIdentifier(destination.Username)
+	}
+	return append(args, "--command="+create)
+}
+
+func postgresIdentifier(value string) string {
+	return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
 }
 
 func appendConnectionArgs(args []string, value connection.Connection) []string {

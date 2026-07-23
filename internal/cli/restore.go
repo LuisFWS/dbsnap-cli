@@ -24,7 +24,7 @@ func newRestoreCommand(runtime *Runtime) *cobra.Command {
 	}
 	command.Flags().StringVar(&toProfile, "to", "", "explicit remote destination profile")
 	command.Flags().StringVar(&projectIDValue, "project", "", "project ID for an explicit remote destination")
-	command.Flags().BoolVarP(&assumeYes, "yes", "y", false, "confirm a local restore (never bypasses remote gates)")
+	command.Flags().BoolVarP(&assumeYes, "yes", "y", false, "confirm local database recreation and restore (never bypasses remote gates)")
 	return command
 }
 
@@ -53,7 +53,7 @@ func (runtime *Runtime) runRestore(ctx context.Context, value, toProfile, reques
 	if err != nil {
 		return err
 	}
-	title := "Plan: destructive local restore"
+	title := "Plan: destructive local restore (recreates the destination database)"
 	if remote {
 		title = "Plan: DESTRUCTIVE REMOTE RESTORE"
 	}

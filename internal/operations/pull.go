@@ -32,14 +32,14 @@ func (engine Engine) Pull(ctx context.Context, source, local connection.Connecti
 	if err != nil {
 		return snapshot.Record{}, err
 	}
-	confirmed, err := confirmLocal(policy, "Restore this snapshot to the detected local database?")
+	confirmed, err := confirmLocal(policy, "Stop local app/workers, then drop and recreate the detected database and restore this snapshot?")
 	if err != nil {
 		return record, err
 	}
 	if !confirmed {
 		return record, errors.New("local restore was cancelled; the snapshot was preserved")
 	}
-	if err := client.Restore(ctx, local, record.Path); err != nil {
+	if err := client.Restore(ctx, local, record.Path, database.RestoreOptions{RecreateDatabase: true}); err != nil {
 		return record, err
 	}
 	return record, nil

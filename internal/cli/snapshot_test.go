@@ -22,7 +22,7 @@ func (snapshotFakeClient) Dump(_ context.Context, _ connection.Connection, path 
 	return os.WriteFile(path, []byte("local snapshot"), 0o600)
 }
 
-func (snapshotFakeClient) Restore(context.Context, connection.Connection, string) error {
+func (snapshotFakeClient) Restore(context.Context, connection.Connection, string, database.RestoreOptions) error {
 	return nil
 }
 

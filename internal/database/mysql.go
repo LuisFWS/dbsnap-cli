@@ -25,7 +25,7 @@ func (client MySQLClient) Dump(ctx context.Context, source connection.Connection
 	return client.Runner.Run(ctx, name, MySQLDumpArgs(source, file), passwordEnv("MYSQL_PWD", source.Password), nil)
 }
 
-func (client MySQLClient) Restore(ctx context.Context, destination connection.Connection, file string) error {
+func (client MySQLClient) Restore(ctx context.Context, destination connection.Connection, file string, _ RestoreOptions) error {
 	if destination.Driver != connection.DriverMySQL && destination.Driver != connection.DriverMariaDB {
 		return errors.New("MySQL client received an incompatible connection")
 	}

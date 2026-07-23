@@ -2,7 +2,14 @@
 
 - Remote snapshots are read-only operations.
 - Local restores require confirmation unless `--yes` is supplied.
-- PostgreSQL restore cleans existing objects with `--clean --if-exists`.
+- Local PostgreSQL restore force-closes connections to the exact detected
+  database, drops and recreates that database, and restores without `--clean`.
+  The archive is applied with `--single-transaction --exit-on-error`; a restore
+  error rolls back archive changes instead of leaving a partially applied
+  restore.
+- Remote PostgreSQL restore uses `--clean --if-exists` inside a single
+  transaction and exits on the first error. It never uses the local database
+  recreation path.
 - MySQL/MariaDB restore drops and recreates the exact quoted destination
   database before importing the snapshot.
 - A remote restore always requires `--to`, confirmation, and the exact typed
@@ -23,6 +30,10 @@
 
 DBS orchestrates logical dumps. It is not a replacement for physical backups,
 WAL/PITR, server retention, or managed backup services.
+
+Stop the local application and background workers before a local restore so
+they cannot reconnect or recreate tables between database recreation and
+archive import.
 
 Before the first remote restore, inspect the project and destination profile
 with `dbs connections list`, validate it with

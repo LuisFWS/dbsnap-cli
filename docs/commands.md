@@ -117,8 +117,14 @@ dbs restore <snapshot> --to <profile> --project <project>
 exact stored filename, or a unique stored filename without its extension. An
 ambiguous short name is rejected.
 
-Local restore requires confirmation unless `--yes` is present. Remote restore
-always requires all of the following:
+Local restore requires confirmation unless `--yes` is present. For PostgreSQL,
+DBS then closes connections to the detected local database, drops and recreates
+only that database, and restores the snapshot in a single transaction without
+`--clean`. A restore failure rolls back archive changes rather than leaving a
+partially applied restore. Stop the local application and background workers
+before confirming so they cannot reconnect during database recreation.
+
+Remote restore always requires all of the following:
 
 1. explicit `--to <profile>`;
 2. interactive confirmation;

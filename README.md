@@ -357,7 +357,11 @@ before restore.
 - Local restores require confirmation unless `--yes` is used.
 - MySQL/MariaDB restores drop and recreate the destination database before
   importing the validated snapshot.
-- PostgreSQL restores use `--clean --if-exists`.
+- Local PostgreSQL restores drop and recreate only the detected destination
+  database, then import the validated snapshot in a single transaction without
+  `--clean`.
+- Remote PostgreSQL restores retain `--clean --if-exists`, stop on the first
+  error, and run in a single transaction to prevent partial application.
 - Remote restores cannot bypass reinforced confirmation.
 - Passwords are passed only through the child process environment.
 - Full URLs, passwords, tokens, and resolved 1Password values are not logged or
