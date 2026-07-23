@@ -19,16 +19,18 @@ type Policy struct {
 }
 
 type Engine struct {
-	Clients  ClientFactory
-	Store    snapshot.Store
-	Metadata snapshot.Metadata
+	Clients        ClientFactory
+	DumpClients    ClientFactory
+	RestoreClients ClientFactory
+	Store          snapshot.Store
+	Metadata       snapshot.Metadata
 }
 
 func (engine Engine) Pull(ctx context.Context, source, local connection.Connection, policy Policy) (snapshot.Record, error) {
 	if source.Driver != local.Driver {
 		return snapshot.Record{}, errors.New("source and destination database drivers must match")
 	}
-	record, client, err := engine.createSnapshot(ctx, source)
+	record, err := engine.createSnapshot(ctx, source)
 	if err != nil {
 		return snapshot.Record{}, err
 	}
@@ -39,30 +41,40 @@ func (engine Engine) Pull(ctx context.Context, source, local connection.Connecti
 	if !confirmed {
 		return record, errors.New("local restore was cancelled; the snapshot was preserved")
 	}
-	if err := client.Restore(ctx, local, record.Path, database.RestoreOptions{RecreateDatabase: true}); err != nil {
+	client, err := engine.restoreClient(local.Driver)
+	if err != nil {
+		return record, err
+	}
+	if err := client.Restore(ctx, local, record.Path, database.RestoreOptions{
+		RecreateDatabase: true, SourceServerVersion: record.Metadata.ServerVersion,
+	}); err != nil {
 		return record, err
 	}
 	return record, nil
 }
 
 func (engine Engine) Snapshot(ctx context.Context, source connection.Connection) (snapshot.Record, error) {
-	record, _, err := engine.createSnapshot(ctx, source)
+	record, err := engine.createSnapshot(ctx, source)
 	return record, err
 }
 
-func (engine Engine) createSnapshot(ctx context.Context, source connection.Connection) (snapshot.Record, database.Client, error) {
-	if engine.Clients == nil {
-		return snapshot.Record{}, nil, errors.New("database client factory is required")
+func (engine Engine) createSnapshot(ctx context.Context, source connection.Connection) (snapshot.Record, error) {
+	clients := engine.DumpClients
+	if clients == nil {
+		clients = engine.Clients
 	}
-	client, err := engine.Clients(source.Driver)
+	if clients == nil {
+		return snapshot.Record{}, errors.New("database client factory is required")
+	}
+	client, err := clients(source.Driver)
 	if err != nil {
-		return snapshot.Record{}, nil, err
+		return snapshot.Record{}, err
 	}
 	if engine.Store.Root == "" {
-		return snapshot.Record{}, nil, errors.New("snapshot directory is required")
+		return snapshot.Record{}, errors.New("snapshot directory is required")
 	}
 	if err := os.MkdirAll(engine.Store.Root, 0o700); err != nil {
-		return snapshot.Record{}, nil, errors.New("could not create the snapshot directory")
+		return snapshot.Record{}, errors.New("could not create the snapshot directory")
 	}
 	extension := ".sql"
 	if source.Driver == connection.DriverPostgres {
@@ -70,18 +82,18 @@ func (engine Engine) createSnapshot(ctx context.Context, source connection.Conne
 	}
 	temporary, err := os.CreateTemp(engine.Store.Root, ".dbs-*"+extension)
 	if err != nil {
-		return snapshot.Record{}, nil, errors.New("could not allocate a temporary snapshot")
+		return snapshot.Record{}, errors.New("could not allocate a temporary snapshot")
 	}
 	temporaryPath := temporary.Name()
 	if err := temporary.Close(); err != nil {
-		return snapshot.Record{}, nil, errors.New("could not close the temporary snapshot")
+		return snapshot.Record{}, errors.New("could not close the temporary snapshot")
 	}
 	if err := os.Remove(temporaryPath); err != nil {
-		return snapshot.Record{}, nil, errors.New("could not prepare the temporary snapshot")
+		return snapshot.Record{}, errors.New("could not prepare the temporary snapshot")
 	}
 	defer os.Remove(temporaryPath)
 	if err := client.Dump(ctx, source, temporaryPath); err != nil {
-		return snapshot.Record{}, nil, err
+		return snapshot.Record{}, err
 	}
 	metadata := engine.Metadata
 	metadata.Driver = source.Driver
@@ -89,9 +101,20 @@ func (engine Engine) createSnapshot(ctx context.Context, source connection.Conne
 	metadata.Database = source.Database
 	record, err := engine.Store.Save(temporaryPath, metadata)
 	if err != nil {
-		return snapshot.Record{}, nil, err
+		return snapshot.Record{}, err
 	}
-	return record, client, nil
+	return record, nil
+}
+
+func (engine Engine) restoreClient(driver connection.Driver) (database.Client, error) {
+	clients := engine.RestoreClients
+	if clients == nil {
+		clients = engine.Clients
+	}
+	if clients == nil {
+		return nil, errors.New("database client factory is required")
+	}
+	return clients(driver)
 }
 
 func confirmLocal(policy Policy, message string) (bool, error) {

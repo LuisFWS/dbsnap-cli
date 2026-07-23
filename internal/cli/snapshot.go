@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/LuisFWS/dbs/internal/connection"
 	"github.com/LuisFWS/dbs/internal/database"
+	"github.com/LuisFWS/dbs/internal/snapshot"
 	"github.com/spf13/cobra"
 )
 
@@ -52,7 +54,16 @@ func (runtime *Runtime) runLocalSnapshot(ctx context.Context) error {
 	}
 	runtime.printPlan("Plan: read-only local snapshot", &source, nil, "")
 	engine := runtime.engine(env, "local")
-	engine.Metadata.ClientVersion = database.DumpClientVersion(ctx, source.Driver)
+	if source.Driver == connection.DriverPostgres && runtime.Clients == nil {
+		prepared, err := runtime.preparePostgres(ctx, env.effective, source, "pg_dump")
+		if err != nil {
+			return err
+		}
+		engine.DumpClients = prepared.Factory
+		setPostgresSnapshotMetadata(&engine.Metadata, prepared)
+	} else {
+		engine.Metadata.ClientVersion = database.DumpClientVersion(ctx, source.Driver)
+	}
 	record, err := engine.Snapshot(ctx, source)
 	if err != nil {
 		return err
@@ -78,11 +89,27 @@ func (runtime *Runtime) runSnapshot(ctx context.Context, profile, requestedProje
 	}
 	runtime.printPlan("Plan: read-only remote snapshot", &source, nil, "")
 	engine := runtime.engine(env, profile)
-	engine.Metadata.ClientVersion = database.DumpClientVersion(ctx, source.Driver)
+	if source.Driver == connection.DriverPostgres && runtime.Clients == nil {
+		prepared, err := runtime.preparePostgres(ctx, env.effective, source, "pg_dump")
+		if err != nil {
+			return err
+		}
+		engine.DumpClients = prepared.Factory
+		setPostgresSnapshotMetadata(&engine.Metadata, prepared)
+	} else {
+		engine.Metadata.ClientVersion = database.DumpClientVersion(ctx, source.Driver)
+	}
 	record, err := engine.Snapshot(ctx, source)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(runtime.Out, "Snapshot saved: %s\n", record.Path)
 	return nil
+}
+
+func setPostgresSnapshotMetadata(metadata *snapshot.Metadata, prepared postgresPreparation) {
+	metadata.ClientVersion = prepared.Tools.Version
+	metadata.ClientPath = prepared.Tools.PgDump
+	metadata.ServerVersion = prepared.Server.Number
+	metadata.DumpFormat = "custom"
 }

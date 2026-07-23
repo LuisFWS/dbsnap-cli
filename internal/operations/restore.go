@@ -52,12 +52,11 @@ func (engine Engine) Restore(ctx context.Context, path string, destination conne
 			return errors.New("local restore was cancelled")
 		}
 	}
-	if engine.Clients == nil {
-		return errors.New("database client factory is required")
-	}
-	client, err := engine.Clients(destination.Driver)
+	client, err := engine.restoreClient(destination.Driver)
 	if err != nil {
 		return err
 	}
-	return client.Restore(ctx, destination, record.Path, database.RestoreOptions{RecreateDatabase: !options.Remote})
+	return client.Restore(ctx, destination, record.Path, database.RestoreOptions{
+		RecreateDatabase: !options.Remote, SourceServerVersion: record.Metadata.ServerVersion,
+	})
 }

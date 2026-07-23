@@ -105,6 +105,21 @@ func TestPostgresRemoteRestoreNeverRecreatesDatabase(t *testing.T) {
 	require.Contains(t, runner.calls[0].args, "--clean")
 }
 
+func TestPostgresClientUsesResolvedToolchainPaths(t *testing.T) {
+	runner := &recordingRunner{}
+	client := PostgresClient{
+		Runner: runner, PgDump: "/postgres/18/bin/pg_dump", PgRestore: "/postgres/18/bin/pg_restore", Psql: "/postgres/18/bin/psql",
+	}
+	value := connection.Connection{Driver: connection.DriverPostgres, Host: "localhost", Database: "app"}
+
+	require.NoError(t, client.Dump(context.Background(), value, "/tmp/a.dump"))
+	require.NoError(t, client.Restore(context.Background(), value, "/tmp/a.dump", RestoreOptions{RecreateDatabase: true}))
+
+	require.Equal(t, "/postgres/18/bin/pg_dump", runner.calls[0].name)
+	require.Equal(t, "/postgres/18/bin/psql", runner.calls[1].name)
+	require.Equal(t, "/postgres/18/bin/pg_restore", runner.calls[2].name)
+}
+
 type runnerCall struct {
 	name string
 	args []string

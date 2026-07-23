@@ -132,6 +132,20 @@ func TestConfigSetGlobalSnapshotsDirectory(t *testing.T) {
 	require.Equal(t, "/tmp/dbs-snapshots", effective.Global.Storage.SnapshotsDir)
 }
 
+func TestConfigSetPostgresClientDirectories(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	value := "/postgres/18/bin" + string(os.PathListSeparator) + "/postgres/17/bin"
+
+	require.NoError(t, runtime.runConfigSet("postgres-bin-dirs", value, ""))
+
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	effective, err := config.Load(path, "")
+	require.NoError(t, err)
+	require.Equal(t, []string{"/postgres/18/bin", "/postgres/17/bin"}, effective.Global.Clients.Postgres.BinDirs)
+}
+
 func TestConfigSetProjectSnapshotsDirectory(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

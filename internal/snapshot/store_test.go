@@ -21,6 +21,7 @@ func TestSnapshotMetadataContainsChecksumNotPassword(t *testing.T) {
 	record, err := store.Save(source, Metadata{
 		Driver: connection.DriverPostgres, Host: "db…host", Database: "app",
 		Project: "my-app", Profile: "production", ClientVersion: "pg_dump 17",
+		ClientPath: "/postgres/17/bin/pg_dump", ServerVersion: "17.6", DumpFormat: "custom",
 	})
 
 	require.NoError(t, err)
@@ -31,6 +32,8 @@ func TestSnapshotMetadataContainsChecksumNotPassword(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(data), "secret")
 	require.Contains(t, string(data), record.Metadata.Checksum)
+	require.Contains(t, string(data), `"source_server_version": "17.6"`)
+	require.Contains(t, string(data), `"client_path": "/postgres/17/bin/pg_dump"`)
 }
 
 func TestSnapshotRejectsEmptyDump(t *testing.T) {

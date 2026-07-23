@@ -10,14 +10,17 @@ import (
 )
 
 type PostgresClient struct {
-	Runner Runner
+	Runner    Runner
+	PgDump    string
+	PgRestore string
+	Psql      string
 }
 
 func (client PostgresClient) Dump(ctx context.Context, source connection.Connection, file string) error {
 	if source.Driver != connection.DriverPostgres {
 		return errors.New("PostgreSQL client received an incompatible connection")
 	}
-	return client.Runner.Run(ctx, "pg_dump", PostgresDumpArgs(source, file), passwordEnv("PGPASSWORD", source.Password), nil)
+	return client.Runner.Run(ctx, client.command(client.PgDump, "pg_dump"), PostgresDumpArgs(source, file), passwordEnv("PGPASSWORD", source.Password), nil)
 }
 
 func (client PostgresClient) Restore(ctx context.Context, destination connection.Connection, file string, options RestoreOptions) error {
@@ -26,14 +29,21 @@ func (client PostgresClient) Restore(ctx context.Context, destination connection
 	}
 	environment := passwordEnv("PGPASSWORD", destination.Password)
 	if options.RecreateDatabase {
-		if err := client.Runner.Run(ctx, "psql", PostgresResetArgs(destination), environment, nil); err != nil {
+		if err := client.Runner.Run(ctx, client.command(client.Psql, "psql"), PostgresResetArgs(destination), environment, nil); err != nil {
 			return fmt.Errorf("could not recreate local PostgreSQL database %q: %w", destination.Database, err)
 		}
 	}
-	if err := client.Runner.Run(ctx, "pg_restore", PostgresRestoreArgs(destination, file, options), environment, nil); err != nil {
+	if err := client.Runner.Run(ctx, client.command(client.PgRestore, "pg_restore"), PostgresRestoreArgs(destination, file, options), environment, nil); err != nil {
 		return fmt.Errorf("could not restore PostgreSQL snapshot into database %q: %w", destination.Database, err)
 	}
 	return nil
+}
+
+func (client PostgresClient) command(configured, fallback string) string {
+	if configured != "" {
+		return configured
+	}
+	return fallback
 }
 
 func PostgresDumpArgs(source connection.Connection, file string) []string {

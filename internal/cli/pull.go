@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/LuisFWS/dbs/internal/connection"
 	"github.com/LuisFWS/dbs/internal/database"
+	"github.com/LuisFWS/dbs/internal/snapshot"
 	"github.com/spf13/cobra"
 )
 
@@ -50,7 +52,26 @@ func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, 
 	}
 	runtime.printPlan("Plan: remote snapshot followed by local database recreation and restore", &source, &local, "")
 	engine := runtime.engine(env, profile)
-	engine.Metadata.ClientVersion = database.DumpClientVersion(ctx, source.Driver)
+	if source.Driver == connection.DriverPostgres && local.Driver == connection.DriverPostgres && runtime.Clients == nil {
+		dumpPrepared, err := runtime.preparePostgres(ctx, env.effective, source, "pg_dump")
+		if err != nil {
+			return err
+		}
+		restorePrepared, err := runtime.preparePostgres(ctx, env.effective, local, "psql/pg_restore")
+		if err != nil {
+			return err
+		}
+		if err := validatePostgresRestoreCompatibility(snapshot.Record{Metadata: snapshot.Metadata{
+			ServerVersion: dumpPrepared.Server.Number,
+		}}, restorePrepared.Server); err != nil {
+			return err
+		}
+		engine.DumpClients = dumpPrepared.Factory
+		engine.RestoreClients = restorePrepared.Factory
+		setPostgresSnapshotMetadata(&engine.Metadata, dumpPrepared)
+	} else {
+		engine.Metadata.ClientVersion = database.DumpClientVersion(ctx, source.Driver)
+	}
 	record, err := engine.Pull(ctx, source, local, runtime.policy(assumeYes))
 	if err != nil {
 		return err

@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -28,6 +29,21 @@ func (runtime *Runtime) runConfigSet(key, value, requestedProject string) error 
 			return err
 		}
 		fmt.Fprintf(runtime.Out, "Global snapshot directory set to %s\n", value)
+		return nil
+	case "postgres-bin-dirs":
+		global, path, err := runtime.loadGlobalConfig()
+		if err != nil {
+			return err
+		}
+		directories := filepath.SplitList(value)
+		if len(directories) == 0 {
+			return errors.New("at least one PostgreSQL client directory is required")
+		}
+		global.Clients.Postgres.BinDirs = directories
+		if err := config.WriteGlobal(path, global); err != nil {
+			return err
+		}
+		fmt.Fprintf(runtime.Out, "PostgreSQL client directories set to %s\n", strings.Join(directories, string(os.PathListSeparator)))
 		return nil
 	case "project-snapshots-dir":
 		env, err := runtime.load(true)
@@ -113,7 +129,7 @@ func (runtime *Runtime) runConfigSet(key, value, requestedProject string) error 
 		fmt.Fprintf(runtime.Out, "Default source for project %s set to %s\n", projectIDValue, value)
 		return nil
 	default:
-		return errors.New("unsupported configuration key; use snapshots-dir, project-snapshots-dir, default-source, local-resolver, local-url-var, or local-driver-var")
+		return errors.New("unsupported configuration key; use snapshots-dir, postgres-bin-dirs, project-snapshots-dir, default-source, local-resolver, local-url-var, or local-driver-var")
 	}
 }
 

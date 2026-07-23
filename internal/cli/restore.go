@@ -62,6 +62,23 @@ func (runtime *Runtime) runRestore(ctx context.Context, value, toProfile, reques
 	}
 	runtime.printPlan(title, nil, &destinationConnection, path)
 	engine := runtime.engine(env, "")
+	if destinationConnection.Driver == connection.DriverPostgres && runtime.Clients == nil {
+		record, err := snapshot.Load(path)
+		if err != nil {
+			return err
+		}
+		prepared, err := runtime.preparePostgres(ctx, env.effective, destinationConnection, "psql/pg_restore")
+		if err != nil {
+			return err
+		}
+		if err := validatePostgresRestoreCompatibility(record, prepared.Server); err != nil {
+			return err
+		}
+		if record.Metadata.ServerVersion == "" {
+			fmt.Fprintln(runtime.Out, "Warning: this legacy snapshot does not record its source PostgreSQL version; destination downgrade safety cannot be verified")
+		}
+		engine.RestoreClients = prepared.Factory
+	}
 	if err := engine.Restore(ctx, path, destinationConnection, operations.RestoreOptions{Remote: remote, ToProfile: toProfile}, runtime.policy(assumeYes)); err != nil {
 		return err
 	}

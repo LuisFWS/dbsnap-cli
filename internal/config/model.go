@@ -56,12 +56,21 @@ type Project struct {
 	Local         Local                        `yaml:"local,omitempty"`
 }
 
+type DatabaseClients struct {
+	BinDirs []string `yaml:"bin_dirs,omitempty"`
+}
+
+type Clients struct {
+	Postgres DatabaseClients `yaml:"postgres,omitempty"`
+}
+
 type Global struct {
 	Storage struct {
 		SnapshotsDir string `yaml:"snapshots_dir"`
 	} `yaml:"storage,omitempty"`
 	LegacyConnections map[string]ConnectionProfile `yaml:"connections,omitempty"`
 	Projects          map[string]Project           `yaml:"projects,omitempty"`
+	Clients           Clients                      `yaml:"clients,omitempty"`
 }
 
 type ProjectFile struct {

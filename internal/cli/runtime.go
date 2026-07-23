@@ -46,7 +46,7 @@ type environment struct {
 func NewRuntime(in io.Reader, out, errOut io.Writer) *Runtime {
 	return &Runtime{
 		In: in, Out: out, ErrOut: errOut, Getwd: os.Getwd, LookPath: exec.LookPath,
-		PromptValue: ui.Prompt, Clients: operations.DefaultClientFactory,
+		PromptValue: ui.Prompt,
 	}
 }
 

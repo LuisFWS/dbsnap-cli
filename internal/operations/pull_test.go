@@ -57,3 +57,20 @@ func TestPullRecreatesLocalDatabaseBeforeRestore(t *testing.T) {
 	require.Len(t, client.restoreOptions, 1)
 	require.True(t, client.restoreOptions[0].RecreateDatabase)
 }
+
+func TestPullCanUseDifferentPostgresToolchainsForDumpAndRestore(t *testing.T) {
+	dumpClient := &fakeClient{}
+	restoreClient := &fakeClient{}
+	engine := Engine{
+		DumpClients: fakeFactory(dumpClient), RestoreClients: fakeFactory(restoreClient),
+		Store: snapshot.Store{Root: t.TempDir()}, Metadata: snapshot.Metadata{ServerVersion: "17.6"},
+	}
+	databaseConnection := connection.Connection{Driver: connection.DriverPostgres, Host: "host", Database: "app"}
+
+	_, err := engine.Pull(context.Background(), databaseConnection, databaseConnection, Policy{AssumeYes: true})
+
+	require.NoError(t, err)
+	require.Zero(t, dumpClient.restoreCalls)
+	require.Equal(t, 1, restoreClient.restoreCalls)
+	require.Equal(t, "17.6", restoreClient.restoreOptions[0].SourceServerVersion)
+}

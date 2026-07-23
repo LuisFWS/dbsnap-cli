@@ -22,14 +22,15 @@ type Client interface {
 }
 
 type RestoreOptions struct {
-	RecreateDatabase bool
+	RecreateDatabase    bool
+	SourceServerVersion string
 }
 
 type ExecRunner struct{}
 
 func (ExecRunner) Run(ctx context.Context, name string, args, environment []string, stdin io.Reader) error {
 	command := exec.CommandContext(ctx, name, args...)
-	command.Env = append(os.Environ(), environment...)
+	command.Env = mergeEnvironment(os.Environ(), environment)
 	command.Stdin = stdin
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
@@ -37,6 +38,27 @@ func (ExecRunner) Run(ctx context.Context, name string, args, environment []stri
 		return fmt.Errorf("database client %s failed: %w", name, err)
 	}
 	return nil
+}
+
+func mergeEnvironment(base, overrides []string) []string {
+	if len(overrides) == 0 {
+		return base
+	}
+	keys := make(map[string]bool, len(overrides))
+	for _, value := range overrides {
+		if index := strings.IndexByte(value, '='); index > 0 {
+			keys[value[:index]] = true
+		}
+	}
+	result := make([]string, 0, len(base)+len(overrides))
+	for _, value := range base {
+		index := strings.IndexByte(value, '=')
+		if index > 0 && keys[value[:index]] {
+			continue
+		}
+		result = append(result, value)
+	}
+	return append(result, overrides...)
 }
 
 func NewClient(driver connection.Driver, runner Runner) (Client, error) {
@@ -50,6 +72,15 @@ func NewClient(driver connection.Driver, runner Runner) (Client, error) {
 		return MySQLClient{Runner: runner, LookPath: exec.LookPath}, nil
 	default:
 		return nil, errors.New("database driver is not supported")
+	}
+}
+
+func NewPostgresClient(toolchain PostgresToolchain, runner Runner) Client {
+	if runner == nil {
+		runner = ExecRunner{}
+	}
+	return PostgresClient{
+		Runner: runner, PgDump: toolchain.PgDump, PgRestore: toolchain.PgRestore, Psql: toolchain.Psql,
 	}
 }
 

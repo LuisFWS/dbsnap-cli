@@ -12,7 +12,9 @@ arrays instead of shell commands.
 
 - macOS on Apple Silicon or Intel.
 - Go 1.23 or newer when installing with `go install` or building from source.
-- PostgreSQL: `pg_dump`, `pg_restore`, and `psql` available in `PATH`.
+- PostgreSQL: a complete client installation containing `pg_dump`,
+  `pg_restore`, and `psql` in the same directory. DBS scans every `PATH`
+  entry, configured directories, and common installation locations.
 - MySQL/MariaDB: `mariadb-dump` or `mysqldump`, plus `mariadb` or `mysql`.
 - Optional: 1Password CLI (`op`) when a profile uses an `op://` reference.
 
@@ -314,6 +316,7 @@ menu. The shortcut is displayed below each selector.
 | `dbs connections test <name> [--project <project>]` | Resolve and validate one project profile without connecting to its database. |
 | `dbs config show` | Show effective configuration without connection URLs. |
 | `dbs config set snapshots-dir <dir>` | Set the global snapshot directory. |
+| `dbs config set postgres-bin-dirs <dirs>` | Prioritize PostgreSQL client directories, separated by the operating-system path-list separator. |
 | `dbs config set project-snapshots-dir <dir>` | Set the current project's snapshot directory. |
 | `dbs config set default-source <profile> [--project <project>]` | Set a project's default remote source. |
 | `dbs config set local-resolver auto` | Use automatic local database detection. |
@@ -358,12 +361,17 @@ make the project, source connection, and database identifiable from the
 filename alone.
 
 Each snapshot has an adjacent `.meta.json` file containing non-secret metadata,
-size, client version, and SHA-256 checksum. DBS validates the checksum again
-before restore.
+size, source server version, dump client version and path, dump format, and
+SHA-256 checksum. DBS validates the checksum again before restore.
 
 ## Safety
 
 - Remote snapshots are read-only.
+- Before PostgreSQL dump or restore, DBS reads the server version and selects a
+  complete client toolchain with the same major version. It never trusts only
+  the first `pg_dump` in `PATH`.
+- PostgreSQL restores from a newer source major into an older destination major
+  are blocked before destructive confirmation.
 - Local restores require confirmation unless `--yes` is used.
 - MySQL/MariaDB restores drop and recreate the destination database before
   importing the validated snapshot.

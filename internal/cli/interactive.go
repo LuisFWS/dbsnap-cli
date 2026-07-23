@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"unicode"
 
@@ -45,7 +46,7 @@ func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string)
 	case "doctor":
 		for {
 			runtime.announceDirectCommand("dbs", "doctor")
-			err := runtime.interactiveViewed("Diagnostics completed", runtime.runDoctor,
+			err := runtime.interactiveViewed("Diagnostics completed", func() error { return runtime.runDoctor(ctx) },
 				interactiveNextStepOptions{RepeatLabel: "Run diagnostics again"})
 			if errors.Is(err, errInteractiveRepeat) {
 				continue
@@ -296,6 +297,7 @@ func (runtime *Runtime) interactiveConfig() error {
 	}
 	choices = append(choices,
 		ui.Choice{Label: "Set global snapshot directory", Value: "snapshots-dir"},
+		ui.Choice{Label: "Set PostgreSQL client directories", Value: "postgres-bin-dirs"},
 		ui.Choice{Label: "Set project snapshot directory", Value: "project-snapshots-dir"},
 		ui.Choice{Label: "Set local database URL variable", Value: "local-url-var"},
 		ui.Choice{Label: "Set local database driver variable", Value: "local-driver-var"},
@@ -353,6 +355,15 @@ func (runtime *Runtime) interactiveConfig() error {
 		}
 		runtime.announceDirectCommand("dbs", "config", "set", action, value)
 		return runtime.interactiveChanged("Global snapshot directory updated", func() error {
+			return runtime.runConfigSet(action, value, "")
+		}, interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
+	case "postgres-bin-dirs":
+		value, err := runtime.promptUI("PostgreSQL client directories separated by " + string(os.PathListSeparator))
+		if err != nil {
+			return err
+		}
+		runtime.announceDirectCommand("dbs", "config", "set", action, value)
+		return runtime.interactiveChanged("PostgreSQL client directories updated", func() error {
 			return runtime.runConfigSet(action, value, "")
 		}, interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
 	case "project-snapshots-dir", "local-url-var", "local-driver-var":

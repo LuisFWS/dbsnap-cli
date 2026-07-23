@@ -156,3 +156,13 @@ func TestGlobalPathDefaultsToDotConfig(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, filepath.Join(home, ".config", "dbs", "config.yml"), path)
 }
+
+func TestLoadAcceptsPostgresClientDirectories(t *testing.T) {
+	globalPath := filepath.Join(t.TempDir(), "config.yml")
+	require.NoError(t, os.WriteFile(globalPath, []byte("clients:\n  postgres:\n    bin_dirs:\n      - /opt/postgresql/18/bin\n"), 0o600))
+
+	effective, err := Load(globalPath, "")
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"/opt/postgresql/18/bin"}, effective.Global.Clients.Postgres.BinDirs)
+}

@@ -15,6 +15,9 @@ type Metadata struct {
 	CreatedAt     time.Time         `json:"created_at"`
 	Size          int64             `json:"size"`
 	ClientVersion string            `json:"client_version,omitempty"`
+	ClientPath    string            `json:"client_path,omitempty"`
+	ServerVersion string            `json:"source_server_version,omitempty"`
+	DumpFormat    string            `json:"dump_format,omitempty"`
 	Checksum      string            `json:"sha256"`
 }
 

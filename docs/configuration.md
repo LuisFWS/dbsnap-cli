@@ -23,6 +23,7 @@ dbs connections test production
 dbs connections remove production
 
 dbs config set snapshots-dir ~/BACKUPS_DB
+dbs config set postgres-bin-dirs "/opt/homebrew/bin:/path/to/postgresql/17/bin"
 dbs config set default-source production
 dbs config set local-resolver auto
 dbs config set local-url-var DATABASE_URL
@@ -40,6 +41,12 @@ command.
 ```yaml
 storage:
   snapshots_dir: ~/BACKUPS_DB
+
+clients:
+  postgres:
+    bin_dirs:
+      - /opt/homebrew/bin
+      - /path/to/postgresql/17/bin
 
 projects:
   my-app:
@@ -59,6 +66,16 @@ projects:
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `snapshots_dir` | No | Default snapshot root. Falls back to `~/BACKUPS_DB`. |
+
+### `clients.postgres`
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `bin_dirs` | No | PostgreSQL client directories to inspect before `PATH` and common installation locations. Each complete directory must contain `pg_dump`, `pg_restore`, and `psql`. |
+
+Automatic discovery remains enabled when `bin_dirs` is configured. The listed
+directories define priority when more than one installation has the required
+major version. DBS does not modify `PATH` or install tools automatically.
 
 ### Project `connections`
 

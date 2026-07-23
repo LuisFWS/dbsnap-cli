@@ -240,6 +240,7 @@ source, connection names, and project names. URLs and credentials are omitted.
 
 ```bash
 dbs config set snapshots-dir <directory>
+dbs config set postgres-bin-dirs <directory-list>
 dbs config set project-snapshots-dir <directory>
 dbs config set default-source <profile>
 dbs config set default-source <profile> --project <project>
@@ -249,6 +250,9 @@ dbs config set local-driver-var <environment-variable>
 ```
 
 - `snapshots-dir` updates the private global configuration.
+- `postgres-bin-dirs` stores prioritized complete PostgreSQL client
+  directories. Separate multiple directories with `:` on macOS/Linux or `;`
+  on Windows.
 - `project-snapshots-dir` updates `.dbsync.yml` for the detected project.
 - `default-source` selects an existing profile in the detected or explicit
   project. It also migrates a matching profile from the legacy top-level
@@ -265,11 +269,20 @@ dbs doctor
 Checks:
 
 - `pg_dump`, `pg_restore`, and `psql`;
+- all complete PostgreSQL installations discovered through configuration,
+  `PATH`, and common operating-system locations, including their versions and
+  directories;
 - `mariadb-dump` or `mysqldump`;
 - `mariadb` or `mysql`;
 - the optional `op` executable;
 - global configuration availability and mode `0600`;
 - whether configured profiles can be resolved and parsed safely.
+
+The diagnostic does not connect to configured databases. During an explicitly
+requested PostgreSQL snapshot or restore, DBS performs a read-only version
+preflight, selects a same-major toolchain, and prints the selected executable.
+Restoring a snapshot from a newer PostgreSQL major into an older destination is
+blocked before the destructive confirmation.
 
 ## `dbs completion`
 

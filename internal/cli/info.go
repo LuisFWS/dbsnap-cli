@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/LuisFWS/dbs/internal/config"
+	"github.com/LuisFWS/dbs/internal/database"
 	"github.com/LuisFWS/dbs/internal/operations"
 	"github.com/LuisFWS/dbs/internal/snapshot"
 	"github.com/LuisFWS/dbs/internal/ui"
@@ -91,6 +93,15 @@ func printSnapshotRecord(runtime *Runtime, record snapshot.Record) {
 	}
 	fmt.Fprintln(runtime.Out, ui.RenderField("Database", record.Metadata.Database))
 	fmt.Fprintln(runtime.Out, ui.RenderField("Driver", strings.ToUpper(string(record.Metadata.Driver))))
+	if record.Metadata.ServerVersion != "" {
+		fmt.Fprintln(runtime.Out, ui.RenderField("Server", record.Metadata.ServerVersion))
+	}
+	if record.Metadata.ClientVersion != "" {
+		fmt.Fprintln(runtime.Out, ui.RenderField("Dump client", record.Metadata.ClientVersion))
+	}
+	if record.Metadata.ClientPath != "" {
+		fmt.Fprintln(runtime.Out, ui.RenderField("Dump path", record.Metadata.ClientPath))
+	}
 	fmt.Fprintln(runtime.Out, ui.RenderField("Size", humanizeBytes(record.Metadata.Size)))
 	fmt.Fprintln(runtime.Out, ui.RenderField("File", abbreviateHome(record.Path)))
 	fmt.Fprintln(runtime.Out, ui.RenderCommandField("Restore", "dbs restore "+shellArgument(record.Path)))
@@ -161,6 +172,11 @@ func (runtime *Runtime) runConfigShow() error {
 		return err
 	}
 	fmt.Fprintf(runtime.Out, "global_config: %s\nsnapshots_dir: %s\n", path, env.store.Root)
+	if len(env.effective.Global.Clients.Postgres.BinDirs) > 0 {
+		fmt.Fprintf(runtime.Out, "postgres_bin_dirs: %s\n", strings.Join(env.effective.Global.Clients.Postgres.BinDirs, string(os.PathListSeparator)))
+	} else {
+		fmt.Fprintln(runtime.Out, "postgres_bin_dirs: auto")
+	}
 	if env.effective.ProjectID != "" {
 		fmt.Fprintf(runtime.Out, "project: %s\n", env.effective.ProjectID)
 	}
@@ -182,10 +198,10 @@ func (runtime *Runtime) runConfigShow() error {
 
 func newDoctorCommand(runtime *Runtime) *cobra.Command {
 	return &cobra.Command{Use: "doctor", Short: "Validate database clients and DBS configuration", Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runDoctor() }}
+		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runDoctor(cmd.Context()) }}
 }
 
-func (runtime *Runtime) runDoctor() error {
+func (runtime *Runtime) runDoctor(ctx context.Context) error {
 	lookup := runtime.LookPath
 	if lookup == nil {
 		lookup = exec.LookPath
@@ -216,6 +232,23 @@ func (runtime *Runtime) runDoctor() error {
 	env, err := runtime.load(false)
 	if err != nil {
 		return err
+	}
+	toolchains, discoveryErr := database.DiscoverPostgresToolchains(ctx, env.effective.Global.Clients.Postgres.BinDirs)
+	if discoveryErr != nil {
+		fmt.Fprintf(runtime.Out, "PostgreSQL installations: unavailable (%v)\n", discoveryErr)
+	} else {
+		fmt.Fprintln(runtime.Out, "PostgreSQL installations:")
+		for _, toolchain := range toolchains {
+			configured := ""
+			if toolchain.Configured {
+				configured = " (configured)"
+			}
+			fmt.Fprintf(runtime.Out, "  PostgreSQL %d%s\n    directory: %s\n    version: %s\n", toolchain.Major, configured, toolchain.BinDir, toolchain.Version)
+		}
+		if selected, lookupErr := lookup("pg_dump"); lookupErr == nil {
+			fmt.Fprintf(runtime.Out, "PATH default pg_dump: %s\n", selected)
+		}
+		fmt.Fprintln(runtime.Out, "DBS selection: automatic exact-major match for each PostgreSQL server")
 	}
 	for _, projectIDValue := range sortedProjectNames(env.effective.Global.Projects) {
 		projectEffective := env.effective
