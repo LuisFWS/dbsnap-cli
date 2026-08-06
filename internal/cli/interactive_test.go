@@ -61,6 +61,27 @@ func TestInteractiveEditConfigOpensGlobalFileInEditor(t *testing.T) {
 	require.NoError(t, runtime.runInteractiveAction(context.Background(), "config"))
 }
 
+func TestInteractiveEditConfigOpensProjectFileInEditor(t *testing.T) {
+	root, _ := configuredLaravelProject(t)
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+	runtime.Choose = func(title string, choices []ui.Choice) (string, error) {
+		require.Equal(t, "Configuration", title)
+		require.Contains(t, choices, ui.Choice{Label: "Open project configuration in editor", Value: "edit-project-config"})
+		require.Contains(t, choices, ui.Choice{Label: "Open global configuration in editor", Value: "edit-config"})
+		require.Contains(t, choices, ui.Choice{Label: "Project · Set snapshot directory", Value: "project-snapshots-dir"})
+		require.Contains(t, choices, ui.Choice{Label: "Global · Set default snapshot directory", Value: "snapshots-dir"})
+		require.Contains(t, choices, ui.Choice{Label: "PostgreSQL · Set tools mode", Value: "postgres-tools-mode"})
+		return "edit-project-config", nil
+	}
+	runtime.RunEditor = func(command *exec.Cmd) error {
+		require.Equal(t, []string{"code", "--wait", filepath.Join(root, ".dbsync.yml")}, command.Args)
+		return nil
+	}
+
+	require.NoError(t, runtime.runInteractiveAction(context.Background(), "config"))
+}
+
 func TestInteractiveConfigMigratesLegacyConnectionAndPrintsCommand(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path, err := config.GlobalPath()
@@ -98,6 +119,8 @@ func TestAnnounceDirectCommandQuotesArgumentsForCopying(t *testing.T) {
 
 	require.Contains(t, output.String(), "RESULT")
 	require.Equal(t, "dbs config set snapshots-dir '/tmp/My Backups'", runtime.directCommand)
+	require.Equal(t, "dbs config set --help", runtime.directCommandHelp)
+	require.Contains(t, runtime.directCommandFlags, "-h, --help")
 }
 
 func TestAnnounceConfirmedDirectCommandIncludesDecision(t *testing.T) {
@@ -106,6 +129,27 @@ func TestAnnounceConfirmedDirectCommandIncludesDecision(t *testing.T) {
 	runtime.announceConfirmedDirectCommand("dbs", "pull", "production", "--delete-after-restore")
 
 	require.Equal(t, "dbs pull production --delete-after-restore --yes", runtime.directCommand)
+	require.Contains(t, runtime.directCommandFlags, "-y, --yes")
+	require.Contains(t, runtime.directCommandFlags, "    --delete-after-restore")
+}
+
+func TestAnnounceDirectCommandShowsInheritedFlagsAndHelp(t *testing.T) {
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+
+	runtime.announceDirectCommand("dbs", "connections", "list", "--project", "my-app")
+
+	require.Equal(t, "dbs connections list --help", runtime.directCommandHelp)
+	require.Contains(t, runtime.directCommandFlags, "    --project <value>")
+	require.Contains(t, runtime.directCommandFlags, "-h, --help")
+}
+
+func TestAnnounceExternalCommandSkipsDBSHelpMetadata(t *testing.T) {
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+
+	runtime.announceDirectCommand("open", "/tmp/backups")
+
+	require.Empty(t, runtime.directCommandHelp)
+	require.Empty(t, runtime.directCommandFlags)
 }
 
 func TestInteractiveNextStepCanExitDBSnapCLI(t *testing.T) {
@@ -138,6 +182,19 @@ func TestInteractiveNextStepOffersRepeatAndPreviousActions(t *testing.T) {
 	})
 
 	require.ErrorIs(t, err, errInteractiveRepeat)
+}
+
+func TestInteractiveNextStepCanRemoveTemporaryLocalBackup(t *testing.T) {
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Choose = func(title string, choices []ui.Choice) (string, error) {
+		require.Equal(t, "Next step", title)
+		require.Equal(t, "Move temporary local backup to Trash", choices[0].Label)
+		return interactiveRemoveSafetyBackup, nil
+	}
+
+	err := runtime.interactiveNextStep(interactiveNextStepOptions{OfferSafetyBackupRemoval: true})
+
+	require.ErrorIs(t, err, errInteractiveRemoveSafetyBackup)
 }
 
 func TestInteractiveRestoreRetentionCanMoveSnapshotToTrash(t *testing.T) {
@@ -247,6 +304,8 @@ func TestSnapshotMenuSeparatesAvailableRestoreDestinations(t *testing.T) {
 	require.NoError(t, runtime.interactiveSnapshots(context.Background()))
 	require.Contains(t, labels, "Restore to current local database")
 	require.NotContains(t, labels, "Restore to saved connection")
+	require.Contains(t, labels, "Delete all project snapshots")
+	require.Contains(t, labels, "Open backup folder in Finder")
 }
 
 func TestSnapshotMenuOffersSavedConnectionRestoreSeparately(t *testing.T) {

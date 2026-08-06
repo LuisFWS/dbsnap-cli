@@ -12,10 +12,11 @@ import (
 
 func newInitCommand(runtime *Runtime) *cobra.Command {
 	return &cobra.Command{
-		Use:   "init",
-		Short: "Configure the current project",
-		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, args []string) error { return runtime.runInit() },
+		Use:     "init",
+		Short:   "Configure the current project",
+		Example: "  dbs init",
+		Args:    cobra.NoArgs,
+		RunE:    func(cmd *cobra.Command, args []string) error { return runtime.runInit() },
 	}
 }
 

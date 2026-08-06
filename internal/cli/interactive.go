@@ -12,24 +12,28 @@ import (
 	"github.com/LuisFWS/dbsnap-cli/internal/config"
 	"github.com/LuisFWS/dbsnap-cli/internal/snapshot"
 	"github.com/LuisFWS/dbsnap-cli/internal/ui"
+	"github.com/spf13/pflag"
 )
 
 const (
-	interactiveBack       = "__dbs_back__"
-	interactiveNewProject = "__dbs_new_project__"
-	interactiveLocal      = "__dbs_local_snapshot__"
-	interactiveExit       = "__dbs_exit__"
-	interactiveRepeat     = "__dbs_repeat__"
-	interactivePrevious   = "__dbs_previous__"
+	interactiveBack               = "__dbs_back__"
+	interactiveNewProject         = "__dbs_new_project__"
+	interactiveLocal              = "__dbs_local_snapshot__"
+	interactiveExit               = "__dbs_exit__"
+	interactiveRepeat             = "__dbs_repeat__"
+	interactivePrevious           = "__dbs_previous__"
+	interactiveRemoveSafetyBackup = "__dbs_remove_safety_backup__"
 )
 
 var errInteractiveExit = errors.New("interactive exit requested")
 var errInteractivePrevious = errors.New("interactive previous step requested")
 var errInteractiveRepeat = errors.New("interactive action repeat requested")
+var errInteractiveRemoveSafetyBackup = errors.New("interactive safety backup removal requested")
 
 type interactiveNextStepOptions struct {
-	RepeatLabel   string
-	PreviousLabel string
+	RepeatLabel              string
+	PreviousLabel            string
+	OfferSafetyBackupRemoval bool
 }
 
 func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string) error {
@@ -40,6 +44,8 @@ func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string)
 		return runtime.interactivePull(ctx)
 	case "connections":
 		return runtime.interactiveConnections()
+	case "commands":
+		return runtime.interactiveCommands(ctx)
 	case "project":
 		return runtime.interactiveSwitchProject()
 	case "config":
@@ -65,6 +71,18 @@ func (runtime *Runtime) editGlobalConfig() error {
 		return err
 	}
 	command := exec.Command("code", "--wait", path)
+	command.Stdin = runtime.In
+	command.Stdout = runtime.Out
+	command.Stderr = runtime.ErrOut
+	return runtime.RunEditor(command)
+}
+
+func (runtime *Runtime) editProjectConfig() error {
+	env, err := runtime.load(true)
+	if err != nil {
+		return err
+	}
+	command := exec.Command("code", "--wait", env.context.ProjectFile)
 	command.Stdin = runtime.In
 	command.Stdout = runtime.Out
 	command.Stderr = runtime.ErrOut
@@ -168,6 +186,8 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 			}
 			choices = append(choices,
 				ui.Choice{Label: "Delete snapshot", Value: "delete"},
+				ui.Choice{Label: "Delete all project snapshots", Value: "delete-all"},
+				ui.Choice{Label: "Open backup folder in Finder", Value: "open-folder"},
 				ui.Choice{Label: "← Back to main menu", Value: interactiveBack},
 			)
 			action, err = runtime.choose("Snapshots", choices)
@@ -196,6 +216,10 @@ func (runtime *Runtime) interactiveSnapshots(ctx context.Context) error {
 			actionErr = runtime.interactiveRestore(ctx, projectIDValue, true)
 		case "delete":
 			actionErr = runtime.interactiveDeleteSnapshot(projectIDValue)
+		case "delete-all":
+			actionErr = runtime.interactiveDeleteAllSnapshots(projectIDValue)
+		case "open-folder":
+			actionErr = runtime.interactiveOpenBackupFolder(projectIDValue)
 		}
 		if errors.Is(actionErr, errInteractiveRepeat) {
 			continue
@@ -236,6 +260,18 @@ func (runtime *Runtime) interactiveConnections() error {
 				return runtime.runConnections(projectIDValue)
 			}, interactiveNextStepOptions{RepeatLabel: "Refresh connection list", PreviousLabel: "Back to connections"})
 		} else if action == "add" {
+			scope, err := runtime.choose("Save connection in", []ui.Choice{
+				{Label: "Current project (.dbsync.yml; may be version-controlled)", Value: connectionScopeProject},
+				{Label: "Current project in global configuration (config.yml)", Value: connectionScopeGlobalProject},
+				{Label: "← Back", Value: interactiveBack},
+			})
+			if err != nil {
+				return err
+			}
+			if scope == interactiveBack {
+				action = ""
+				continue
+			}
 			name, err := runtime.promptUI("Connection name, for example production")
 			if err != nil {
 				return err
@@ -243,11 +279,11 @@ func (runtime *Runtime) interactiveConnections() error {
 			if err := validateConnectionName(name); err != nil {
 				return err
 			}
-			runtime.announceDirectCommand("dbs", "connections", "add", name, "--project", projectIDValue)
+			runtime.announceDirectCommand("dbs", "connections", "add", name, "--project", projectIDValue, "--scope", scope)
 			actionErr = runtime.interactiveChanged("Connection "+projectIDValue+"/"+name+" saved", func() error {
-				return runtime.runConnectionAdd(name, projectIDValue)
+				return runtime.runConnectionAddScoped(name, projectIDValue, scope)
 			}, interactiveNextStepOptions{RepeatLabel: "Add another connection", PreviousLabel: "Back to connections"})
-		} else {
+		} else if action == "test" {
 			profile, back, err := runtime.chooseProfile(projectIDValue, "Select a connection", false)
 			if err != nil {
 				return err
@@ -256,22 +292,29 @@ func (runtime *Runtime) interactiveConnections() error {
 				action = ""
 				continue
 			}
-			switch action {
-			case "edit":
-				runtime.announceDirectCommand("dbs", "connections", "edit", profile, "--project", projectIDValue)
+			runtime.announceDirectCommand("dbs", "connections", "test", profile, "--project", projectIDValue)
+			actionErr = runtime.interactiveViewed("Connection "+projectIDValue+"/"+profile+" validated", func() error {
+				return runtime.runConnectionTest(profile, projectIDValue)
+			}, interactiveNextStepOptions{RepeatLabel: "Validate another connection", PreviousLabel: "Back to connections"})
+		} else {
+			profile, scope, back, err := runtime.chooseConnectionDefinition(projectIDValue, "Select a connection")
+			if err != nil {
+				return err
+			}
+			if back {
+				action = ""
+				continue
+			}
+			if action == "edit" {
+				runtime.announceDirectCommand("dbs", "connections", "edit", profile, "--project", projectIDValue, "--scope", scope)
 				actionErr = runtime.interactiveChanged("Connection "+projectIDValue+"/"+profile+" updated", func() error {
-					return runtime.runConnectionEdit(profile, projectIDValue)
+					return runtime.runConnectionEditScoped(profile, projectIDValue, scope)
 				}, interactiveNextStepOptions{RepeatLabel: "Edit another connection", PreviousLabel: "Back to connections"})
-			case "remove":
-				runtime.announceConfirmedDirectCommand("dbs", "connections", "remove", profile, "--project", projectIDValue)
+			} else {
+				runtime.announceConfirmedDirectCommand("dbs", "connections", "remove", profile, "--project", projectIDValue, "--scope", scope)
 				actionErr = runtime.interactiveChanged("Connection "+projectIDValue+"/"+profile+" removed", func() error {
-					return runtime.runConnectionRemove(profile, projectIDValue, false)
+					return runtime.runConnectionRemoveScoped(profile, projectIDValue, scope, false)
 				}, interactiveNextStepOptions{RepeatLabel: "Remove another connection", PreviousLabel: "Back to connections"})
-			case "test":
-				runtime.announceDirectCommand("dbs", "connections", "test", profile, "--project", projectIDValue)
-				actionErr = runtime.interactiveViewed("Connection "+projectIDValue+"/"+profile+" validated", func() error {
-					return runtime.runConnectionTest(profile, projectIDValue)
-				}, interactiveNextStepOptions{RepeatLabel: "Validate another connection", PreviousLabel: "Back to connections"})
 			}
 		}
 		if errors.Is(actionErr, errInteractiveRepeat) {
@@ -306,20 +349,23 @@ func (runtime *Runtime) interactiveConfig() error {
 	}
 	choices = append(choices,
 		ui.Choice{Label: "Show effective configuration", Value: "show"},
-		ui.Choice{Label: "Open global configuration in editor", Value: "edit-config"},
 	)
+	if loadErr == nil && env.context != nil && !interactiveEnvironmentNeedsInitialization(env) {
+		choices = append(choices, ui.Choice{Label: "Open project configuration in editor", Value: "edit-project-config"})
+	}
+	choices = append(choices, ui.Choice{Label: "Open global configuration in editor", Value: "edit-config"})
 	if !defaultPrioritized {
-		choices = append(choices, ui.Choice{Label: "Set project default connection", Value: "default-source"})
+		choices = append(choices, ui.Choice{Label: "Project · Set default connection", Value: "default-source"})
 	}
 	choices = append(choices,
-		ui.Choice{Label: "Set global snapshot directory", Value: "snapshots-dir"},
-		ui.Choice{Label: "Set PostgreSQL tools mode", Value: "postgres-tools-mode"},
-		ui.Choice{Label: "Set PostgreSQL Docker image", Value: "postgres-docker-image"},
-		ui.Choice{Label: "Set PostgreSQL client directories", Value: "postgres-bin-dirs"},
-		ui.Choice{Label: "Set project snapshot directory", Value: "project-snapshots-dir"},
-		ui.Choice{Label: "Set local database URL variable", Value: "local-url-var"},
-		ui.Choice{Label: "Set local database driver variable", Value: "local-driver-var"},
-		ui.Choice{Label: "Set local resolver to auto", Value: "local-resolver"},
+		ui.Choice{Label: "Project · Set snapshot directory", Value: "project-snapshots-dir"},
+		ui.Choice{Label: "Project · Set database URL environment variable", Value: "local-url-var"},
+		ui.Choice{Label: "Project · Set database driver environment variable", Value: "local-driver-var"},
+		ui.Choice{Label: "Project · Detect local database automatically", Value: "local-resolver"},
+		ui.Choice{Label: "Global · Set default snapshot directory", Value: "snapshots-dir"},
+		ui.Choice{Label: "PostgreSQL · Set tools mode", Value: "postgres-tools-mode"},
+		ui.Choice{Label: "PostgreSQL · Set Docker image", Value: "postgres-docker-image"},
+		ui.Choice{Label: "PostgreSQL · Set host client directories", Value: "postgres-bin-dirs"},
 		ui.Choice{Label: "← Back to main menu", Value: interactiveBack},
 	)
 	action, err := runtime.choose("Configuration", choices)
@@ -329,6 +375,8 @@ func (runtime *Runtime) interactiveConfig() error {
 	switch action {
 	case "edit-config":
 		return runtime.editGlobalConfig()
+	case "edit-project-config":
+		return runtime.editProjectConfig()
 	case "init":
 		runtime.announceDirectCommand("dbs", "init")
 		return runtime.interactiveChanged("Current project initialized", runtime.runInit,
@@ -468,9 +516,18 @@ func (runtime *Runtime) interactivePull(ctx context.Context) error {
 			arguments = append(arguments, "--delete-after-restore")
 		}
 		runtime.announceConfirmedDirectCommand(arguments...)
+		var safetyBackup snapshot.Record
 		actionErr := runtime.interactiveChanged("Local database synchronized from "+projectIDValue+"/"+profile, func() error {
-			return runtime.runPull(ctx, profile, false, deleteAfterRestore)
-		}, interactiveNextStepOptions{RepeatLabel: "Synchronize again"})
+			return runtime.runPull(ctx, profile, false, deleteAfterRestore, false, func(record snapshot.Record) {
+				safetyBackup = record
+			})
+		}, interactiveNextStepOptions{RepeatLabel: "Synchronize again", OfferSafetyBackupRemoval: true})
+		if errors.Is(actionErr, errInteractiveRemoveSafetyBackup) {
+			runtime.announceConfirmedDirectCommand("dbs", "delete", safetyBackup.Path, "--project", projectIDValue)
+			actionErr = runtime.interactiveChanged("Temporary local backup moved to Trash", func() error {
+				return runtime.runDelete(safetyBackup.Path, projectIDValue, true)
+			}, interactiveNextStepOptions{RepeatLabel: "Synchronize again"})
+		}
 		if errors.Is(actionErr, errInteractiveRepeat) {
 			continue
 		}
@@ -647,6 +704,27 @@ func (runtime *Runtime) interactiveDeleteSnapshot(projectIDValue string) error {
 	}, interactiveNextStepOptions{RepeatLabel: "Delete another snapshot", PreviousLabel: "Back to snapshots"})
 }
 
+func (runtime *Runtime) interactiveDeleteAllSnapshots(projectIDValue string) error {
+	runtime.announceConfirmedDirectCommand("dbs", "delete", "--all", "--project", projectIDValue)
+	return runtime.interactiveChanged("All project snapshots moved to Trash", func() error {
+		return runtime.runDeleteAll(projectIDValue, false)
+	}, interactiveNextStepOptions{PreviousLabel: "Back to snapshots"})
+}
+
+func (runtime *Runtime) interactiveOpenBackupFolder(projectIDValue string) error {
+	env, err := runtime.environmentForProject(projectIDValue)
+	if err != nil {
+		return err
+	}
+	runtime.announceDirectCommand("open", env.store.Root)
+	return runtime.interactiveChanged("Backup folder opened in Finder", func() error {
+		if err := os.MkdirAll(env.store.Root, 0o700); err != nil {
+			return errors.New("could not create the backup directory")
+		}
+		return runtime.RunOpen(exec.Command("open", env.store.Root))
+	}, interactiveNextStepOptions{PreviousLabel: "Back to snapshots"})
+}
+
 func snapshotChoiceLabel(record snapshot.Record) string {
 	project := record.Metadata.Project
 	if project == "" {
@@ -716,15 +794,16 @@ func (runtime *Runtime) chooseProject(title string, allowCreate bool) (string, b
 }
 
 func (runtime *Runtime) chooseProfile(projectIDValue, title string, includeLegacy bool) (string, bool, error) {
-	global, _, err := runtime.loadGlobalConfig()
+	env, err := runtime.environmentForProject(projectIDValue)
 	if err != nil {
 		return "", false, err
 	}
+	global := env.effective.Global
 	projectEntry, exists := global.Projects[projectIDValue]
 	if !exists {
 		return "", false, fmt.Errorf("project %q was not found", projectIDValue)
 	}
-	connections := global.ConnectionsForProject(projectIDValue)
+	connections := env.effective.Connections
 	choices := make([]ui.Choice, 0, len(connections)+len(global.LegacyConnections)+1)
 	for _, name := range sortedProfileNames(connections) {
 		label := name
@@ -753,6 +832,34 @@ func (runtime *Runtime) chooseProfile(projectIDValue, title string, includeLegac
 		return "", true, nil
 	}
 	return strings.TrimPrefix(selected, "profile:"), false, nil
+}
+
+func (runtime *Runtime) chooseConnectionDefinition(projectIDValue, title string) (string, string, bool, error) {
+	env, err := runtime.environmentForProject(projectIDValue)
+	if err != nil {
+		return "", "", false, err
+	}
+	globalConnections := env.effective.Global.Projects[projectIDValue].Connections
+	choices := make([]ui.Choice, 0, len(env.effective.Project.Connections)+len(globalConnections)+1)
+	for _, name := range sortedProfileNames(env.effective.Project.Connections) {
+		choices = append(choices, ui.Choice{Label: name + " (project file)", Value: connectionScopeProject + ":" + name})
+	}
+	for _, name := range sortedProfileNames(globalConnections) {
+		choices = append(choices, ui.Choice{Label: name + " (project in global config)", Value: connectionScopeGlobalProject + ":" + name})
+	}
+	if len(choices) == 0 {
+		return "", "", false, fmt.Errorf("project %q has no connection profiles", projectIDValue)
+	}
+	choices = append(choices, ui.Choice{Label: "← Back", Value: interactiveBack})
+	selected, err := runtime.choose(title, choices)
+	if err != nil {
+		return "", "", false, err
+	}
+	if selected == interactiveBack {
+		return "", "", true, nil
+	}
+	scope, name, _ := strings.Cut(selected, ":")
+	return name, scope, false, nil
 }
 
 func (runtime *Runtime) choose(title string, choices []ui.Choice) (string, error) {
@@ -793,10 +900,41 @@ func (runtime *Runtime) announceDirectCommand(arguments ...string) {
 		parts = append(parts, shellArgument(argument))
 	}
 	runtime.directCommand = strings.Join(parts, " ")
+	runtime.directCommandHelp, runtime.directCommandFlags = runtime.directCommandHelpAndFlags(arguments)
 }
 
 func (runtime *Runtime) announceConfirmedDirectCommand(arguments ...string) {
 	runtime.announceDirectCommand(append(arguments, "--yes")...)
+}
+
+func (runtime *Runtime) directCommandHelpAndFlags(arguments []string) (string, []string) {
+	if len(arguments) < 2 || arguments[0] != "dbs" {
+		return "", nil
+	}
+	command, _, err := newRootCommand("", runtime).Find(arguments[1:])
+	if err != nil {
+		return "", nil
+	}
+	command.InitDefaultHelpFlag()
+	flags := make([]string, 0, command.Flags().NFlag()+command.InheritedFlags().NFlag()+1)
+	seen := make(map[string]bool)
+	appendFlag := func(flag *pflag.Flag) {
+		if seen[flag.Name] {
+			return
+		}
+		seen[flag.Name] = true
+		name := "    --" + flag.Name
+		if flag.Shorthand != "" {
+			name = "-" + flag.Shorthand + ", --" + flag.Name
+		}
+		if flag.Value.Type() != "bool" {
+			name += " <value>"
+		}
+		flags = append(flags, name)
+	}
+	command.Flags().VisitAll(appendFlag)
+	command.InheritedFlags().VisitAll(appendFlag)
+	return command.CommandPath() + " --help", flags
 }
 
 func (runtime *Runtime) interactiveChanged(message string, operation func() error, options ...interactiveNextStepOptions) error {
@@ -842,11 +980,16 @@ func (runtime *Runtime) finishInteractiveResult() {
 func (runtime *Runtime) interactiveNextStep(options ...interactiveNextStepOptions) error {
 	note := ""
 	if runtime.directCommand != "" {
-		note = ui.CommandMessage(runtime.directCommand)
+		note = ui.CommandMessage(runtime.directCommand, runtime.directCommandHelp, runtime.directCommandFlags)
 		runtime.directCommand = ""
+		runtime.directCommandHelp = ""
+		runtime.directCommandFlags = nil
 	}
 	choices := make([]ui.Choice, 0, 4)
 	if len(options) > 0 {
+		if options[0].OfferSafetyBackupRemoval {
+			choices = append(choices, ui.Choice{Label: "Move temporary local backup to Trash", Value: interactiveRemoveSafetyBackup})
+		}
 		if options[0].RepeatLabel != "" {
 			choices = append(choices, ui.Choice{Label: options[0].RepeatLabel, Value: interactiveRepeat})
 		}
@@ -869,6 +1012,8 @@ func (runtime *Runtime) interactiveNextStep(options ...interactiveNextStepOption
 		return errInteractiveRepeat
 	case interactivePrevious:
 		return errInteractivePrevious
+	case interactiveRemoveSafetyBackup:
+		return errInteractiveRemoveSafetyBackup
 	}
 	return nil
 }

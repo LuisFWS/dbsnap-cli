@@ -14,24 +14,29 @@ import (
 func newPullCommand(runtime *Runtime) *cobra.Command {
 	var assumeYes bool
 	var deleteAfterRestore bool
+	var deleteLocalBackupAfterRestore bool
 	command := &cobra.Command{
 		Use:   "pull [profile]",
 		Short: "Snapshot a remote profile and restore it locally",
-		Args:  cobra.MaximumNArgs(1),
+		Example: "  dbs pull\n" +
+			"  dbs pull production\n" +
+			"  dbs pull production --delete-after-restore --delete-local-backup-after-restore --yes",
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			profile := ""
 			if len(args) == 1 {
 				profile = args[0]
 			}
-			return runtime.runPull(cmd.Context(), profile, assumeYes, deleteAfterRestore)
+			return runtime.runPull(cmd.Context(), profile, assumeYes, deleteAfterRestore, deleteLocalBackupAfterRestore, nil)
 		},
 	}
 	command.Flags().BoolVarP(&assumeYes, "yes", "y", false, "confirm local database recreation and restore")
 	command.Flags().BoolVar(&deleteAfterRestore, "delete-after-restore", false, "move the snapshot to the Trash after a successful restore")
+	command.Flags().BoolVar(&deleteLocalBackupAfterRestore, "delete-local-backup-after-restore", false, "move the local safety backup to the Trash after a successful restore")
 	return command
 }
 
-func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, deleteAfterRestore bool) error {
+func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, deleteAfterRestore, deleteLocalBackupAfterRestore bool, onSafetyBackup func(snapshot.Record)) error {
 	env, err := runtime.load(true)
 	if err != nil {
 		return err
@@ -52,6 +57,17 @@ func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, 
 	}
 	runtime.printPlan("Plan: remote snapshot followed by local safety backup, database recreation, and restore", &source, &local, "")
 	engine := runtime.engine(env, profile)
+	var safetyBackup snapshot.Record
+	if onSafetyBackup != nil || deleteLocalBackupAfterRestore {
+		announceSafetyBackup := engine.OnSafetyBackup
+		engine.OnSafetyBackup = func(record snapshot.Record) {
+			announceSafetyBackup(record)
+			safetyBackup = record
+			if onSafetyBackup != nil {
+				onSafetyBackup(record)
+			}
+		}
+	}
 	if source.Driver == connection.DriverPostgres && local.Driver == connection.DriverPostgres && runtime.Clients == nil {
 		dumpPrepared, err := runtime.preparePostgresDump(ctx, env.effective, source)
 		if err != nil {
@@ -86,8 +102,15 @@ func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, 
 			return fmt.Errorf("local restore completed, but the snapshot could not be moved to Trash: %w", err)
 		}
 		fmt.Fprintf(runtime.Out, "Snapshot restored and moved to Trash: %s\n", destination)
-		return nil
+	} else {
+		fmt.Fprintf(runtime.Out, "Snapshot saved and restored: %s\n", record.Path)
 	}
-	fmt.Fprintf(runtime.Out, "Snapshot saved and restored: %s\n", record.Path)
+	if deleteLocalBackupAfterRestore {
+		destination, err := moveSnapshotToTrash(safetyBackup)
+		if err != nil {
+			return fmt.Errorf("local restore completed, but the local safety backup could not be moved to Trash: %w", err)
+		}
+		fmt.Fprintf(runtime.Out, "Local safety backup moved to Trash: %s\n", destination)
+	}
 	return nil
 }

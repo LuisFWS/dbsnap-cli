@@ -21,6 +21,64 @@ func TestProjectOverridesGlobalSnapshotsDir(t *testing.T) {
 	require.Equal(t, "/tmp/one", effective.SnapshotsDir)
 }
 
+func TestProjectLoadsCustomCommands(t *testing.T) {
+	projectPath := filepath.Join(t.TempDir(), ".dbsync.yml")
+	require.NoError(t, os.WriteFile(projectPath, []byte("project: app\ncommands:\n  run-dev: npm run dev\n"), 0o600))
+
+	effective, err := Load(filepath.Join(t.TempDir(), "config.yml"), projectPath)
+
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"run-dev": "npm run dev"}, effective.Commands)
+}
+
+func TestCommandPrecedenceUsesGlobalThenGlobalProjectThenProjectFile(t *testing.T) {
+	directory := t.TempDir()
+	globalPath := filepath.Join(directory, "config.yml")
+	projectPath := filepath.Join(directory, ".dbsync.yml")
+	require.NoError(t, os.WriteFile(globalPath, []byte("commands:\n  run-dev: npm run dev\n  test: npm test\nprojects:\n  app:\n    commands:\n      run-dev: yarn dev\n      lint: yarn lint\n"), 0o600))
+	require.NoError(t, os.WriteFile(projectPath, []byte("project: app\ncommands:\n  run-dev: pnpm dev\n"), 0o600))
+
+	effective, err := Load(globalPath, projectPath)
+
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{
+		"run-dev": "pnpm dev", "test": "npm test", "lint": "yarn lint",
+	}, effective.Commands)
+}
+
+func TestConnectionPrecedenceUsesGlobalProjectThenProjectFile(t *testing.T) {
+	directory := t.TempDir()
+	globalPath := filepath.Join(directory, "config.yml")
+	projectPath := filepath.Join(directory, ".dbsync.yml")
+	require.NoError(t, os.WriteFile(globalPath, []byte("projects:\n  app:\n    connections:\n      production:\n        url: postgresql://global:secret@host/global_db\n      staging:\n        url: postgresql://global:secret@host/staging_db\n"), 0o600))
+	require.NoError(t, os.WriteFile(projectPath, []byte("project: app\nconnections:\n  production:\n    url: op://Private/Project/database_url\n"), 0o600))
+
+	effective, err := Load(globalPath, projectPath)
+
+	require.NoError(t, err)
+	require.Equal(t, "op://Private/Project/database_url", effective.Connections["production"].URL)
+	require.Equal(t, "postgresql://global:secret@host/staging_db", effective.Connections["staging"].URL)
+}
+
+func TestProjectConnectionRejectsDirectURL(t *testing.T) {
+	projectPath := filepath.Join(t.TempDir(), ".dbsync.yml")
+	require.NoError(t, os.WriteFile(projectPath, []byte("project: app\nconnections:\n  production:\n    url: postgresql://user:secret@host/app\n"), 0o600))
+
+	_, err := Load(filepath.Join(t.TempDir(), "config.yml"), projectPath)
+
+	require.ErrorContains(t, err, "only op:// references")
+	require.NotContains(t, err.Error(), "secret")
+}
+
+func TestProjectRejectsInvalidCustomCommandNames(t *testing.T) {
+	projectPath := filepath.Join(t.TempDir(), ".dbsync.yml")
+	require.NoError(t, os.WriteFile(projectPath, []byte("project: app\ncommands:\n  Run Dev: npm run dev\n"), 0o600))
+
+	_, err := Load(filepath.Join(t.TempDir(), "config.yml"), projectPath)
+
+	require.ErrorContains(t, err, "invalid project command")
+}
+
 func TestProjectRejectsRemoteURL(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	projectPath := filepath.Join(t.TempDir(), ".dbsync.yml")

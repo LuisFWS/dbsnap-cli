@@ -16,42 +16,60 @@ import (
 
 var connectionNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
+const (
+	connectionScopeProject       = "project"
+	connectionScopeGlobalProject = "project-global"
+)
+
 func newConnectionsCommand(runtime *Runtime) *cobra.Command {
 	var projectIDValue string
 	command := &cobra.Command{
 		Use:   "connections",
 		Short: "Manage project connection profiles",
-		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, args []string) error { return runtime.runConnections(projectIDValue) },
+		Example: `  dbs connections list
+  dbs connections list --project my-app
+  dbs connections add production
+  dbs connections add staging --scope project
+  dbs connections test production`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runConnections(projectIDValue) },
 	}
 	command.PersistentFlags().StringVar(&projectIDValue, "project", "", "project ID (inferred from the current directory when possible)")
 	command.AddCommand(&cobra.Command{
-		Use: "list", Short: "List configured connection profiles by project without resolving secrets", Args: cobra.NoArgs,
+		Use: "list", Short: "List configured connection profiles by project without resolving secrets", Example: "  dbs connections list --project my-app", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runConnections(projectIDValue) },
 	})
-	command.AddCommand(&cobra.Command{
-		Use: "add <name>", Short: "Add a connection profile to a project", Args: cobra.ExactArgs(1),
+	var addScope string
+	add := &cobra.Command{
+		Use: "add <name>", Short: "Add a connection profile to a project", Example: "  dbs connections add production\n  dbs connections add staging --scope project", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runtime.runConnectionAdd(args[0], projectIDValue)
+			return runtime.runConnectionAddScoped(args[0], projectIDValue, addScope)
 		},
-	})
-	command.AddCommand(&cobra.Command{
-		Use: "edit <name>", Short: "Replace a project connection profile value", Args: cobra.ExactArgs(1),
+	}
+	add.Flags().StringVar(&addScope, "scope", connectionScopeGlobalProject, "storage scope: project or project-global")
+	command.AddCommand(add)
+	var editScope string
+	edit := &cobra.Command{
+		Use: "edit <name>", Short: "Replace a project connection profile value", Example: "  dbs connections edit production\n  dbs connections edit staging --scope project", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runtime.runConnectionEdit(args[0], projectIDValue)
+			return runtime.runConnectionEditScoped(args[0], projectIDValue, editScope)
 		},
-	})
+	}
+	edit.Flags().StringVar(&editScope, "scope", connectionScopeGlobalProject, "storage scope: project or project-global")
+	command.AddCommand(edit)
 	var assumeYes bool
+	var removeScope string
 	remove := &cobra.Command{
-		Use: "remove <name>", Short: "Remove a connection profile from a project", Args: cobra.ExactArgs(1),
+		Use: "remove <name>", Short: "Remove a connection profile from a project", Example: "  dbs connections remove production\n  dbs connections remove staging --scope project --yes", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runtime.runConnectionRemove(args[0], projectIDValue, assumeYes)
+			return runtime.runConnectionRemoveScoped(args[0], projectIDValue, removeScope, assumeYes)
 		},
 	}
 	remove.Flags().BoolVarP(&assumeYes, "yes", "y", false, "remove without confirmation")
+	remove.Flags().StringVar(&removeScope, "scope", connectionScopeGlobalProject, "storage scope: project or project-global")
 	command.AddCommand(remove)
 	command.AddCommand(&cobra.Command{
-		Use: "test <name>", Short: "Resolve and validate a project profile without connecting to the database", Args: cobra.ExactArgs(1),
+		Use: "test <name>", Short: "Resolve and validate a project profile without connecting to the database", Example: "  dbs connections test production\n  dbs connections test production --project my-app", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runtime.runConnectionTest(args[0], projectIDValue)
 		},
@@ -85,21 +103,37 @@ func (runtime *Runtime) runConnections(projectFilter string) error {
 		if projectFilter != "" && projectIDValue != projectFilter {
 			continue
 		}
-		projectEntry := global.Projects[projectIDValue]
-		for _, name := range sortedProfileNames(projectEntry.Connections) {
-			if rows == 0 {
-				fmt.Fprintln(writer, "PROJECT\tCONNECTION\tDRIVER\tHOST\tDATABASE\tDEFAULT")
+		env, envErr := runtime.environmentForProject(projectIDValue)
+		if envErr != nil {
+			if projectFilter != "" {
+				return envErr
 			}
-			printConnectionRow(writer, projectIDValue, name, projectEntry.Connections[name], name == projectEntry.DefaultSource)
+			fmt.Fprintf(runtime.ErrOut, "Project %s: unavailable (%v)\n", projectIDValue, envErr)
+			continue
+		}
+		projectEntry := global.Projects[projectIDValue]
+		for _, name := range sortedProfileNames(env.effective.Connections) {
+			origin, assigned := connectionOrigin(env, name)
+			if !assigned && projectFilter == "" {
+				continue
+			}
+			source := "legacy global"
+			if assigned {
+				source = connectionScopeLabel(origin)
+			}
+			if rows == 0 {
+				fmt.Fprintln(writer, "PROJECT\tCONNECTION\tSOURCE\tDRIVER\tHOST\tDATABASE\tDEFAULT")
+			}
+			printConnectionRow(writer, projectIDValue, name, source, env.effective.Connections[name], name == projectEntry.DefaultSource)
 			rows++
 		}
 	}
 	if projectFilter == "" {
 		for _, name := range sortedProfileNames(global.LegacyConnections) {
 			if rows == 0 {
-				fmt.Fprintln(writer, "PROJECT\tCONNECTION\tDRIVER\tHOST\tDATABASE\tDEFAULT")
+				fmt.Fprintln(writer, "PROJECT\tCONNECTION\tSOURCE\tDRIVER\tHOST\tDATABASE\tDEFAULT")
 			}
-			printConnectionRow(writer, "(unassigned)", name, global.LegacyConnections[name], false)
+			printConnectionRow(writer, "(unassigned)", name, "legacy global", global.LegacyConnections[name], false)
 			rows++
 		}
 	}
@@ -116,29 +150,33 @@ func (runtime *Runtime) runConnections(projectFilter string) error {
 	return nil
 }
 
-func printConnectionRow(writer *tabwriter.Writer, projectIDValue, name string, profile config.ConnectionProfile, isDefault bool) {
+func printConnectionRow(writer *tabwriter.Writer, projectIDValue, name, source string, profile config.ConnectionProfile, isDefault bool) {
 	value := strings.TrimSpace(profile.URL)
 	defaultValue := ""
 	if isDefault {
 		defaultValue = "yes"
 	}
 	if strings.HasPrefix(value, "op://") {
-		fmt.Fprintf(writer, "%s\t%s\t1Password\t-\t-\t%s\n", projectIDValue, name, defaultValue)
+		fmt.Fprintf(writer, "%s\t%s\t%s\t1Password\t-\t-\t%s\n", projectIDValue, name, source, defaultValue)
 		return
 	}
 	resolved, err := connection.Parse(value)
 	if err != nil {
-		fmt.Fprintf(writer, "%s\t%s\tinvalid\t-\t-\t%s\n", projectIDValue, name, defaultValue)
+		fmt.Fprintf(writer, "%s\t%s\t%s\tinvalid\t-\t-\t%s\n", projectIDValue, name, source, defaultValue)
 		return
 	}
 	host := resolved.MaskedHost()
 	if resolved.Port != "" {
 		host += ":" + resolved.Port
 	}
-	fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\t%s\n", projectIDValue, name, resolved.Driver, host, resolved.Database, defaultValue)
+	fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", projectIDValue, name, source, resolved.Driver, host, resolved.Database, defaultValue)
 }
 
 func (runtime *Runtime) runConnectionAdd(name, requestedProject string) error {
+	return runtime.runConnectionAddScoped(name, requestedProject, connectionScopeGlobalProject)
+}
+
+func (runtime *Runtime) runConnectionAddScoped(name, requestedProject, scope string) error {
 	if err := validateConnectionName(name); err != nil {
 		return err
 	}
@@ -146,37 +184,37 @@ func (runtime *Runtime) runConnectionAdd(name, requestedProject string) error {
 	if err != nil {
 		return err
 	}
-	global, path, err := runtime.loadGlobalConfig()
+	connections, defaultSource, save, err := runtime.connectionScope(requestedProject, scope)
 	if err != nil {
 		return err
 	}
-	if global.Projects == nil {
-		global.Projects = make(map[string]config.Project)
-	}
-	projectEntry := global.Projects[projectIDValue]
-	if _, exists := projectEntry.Connections[name]; exists {
+	if _, exists := connections[name]; exists {
 		return fmt.Errorf("connection profile %q already exists in project %q; use connections edit", name, projectIDValue)
 	}
-	value, err := runtime.promptSensitive("Connection URL or op:// reference")
+	runtime.printProjectConnectionWarning(scope)
+	prompt := "Connection URL or op:// reference"
+	if scope == connectionScopeProject {
+		prompt = "1Password op:// reference"
+	}
+	value, err := runtime.promptSensitive(prompt)
 	if err != nil {
 		return err
 	}
 	if err := validateStoredConnection(value); err != nil {
 		return err
 	}
-	if projectEntry.Connections == nil {
-		projectEntry.Connections = make(map[string]config.ConnectionProfile)
+	if connections == nil {
+		connections = make(map[string]config.ConnectionProfile)
 	}
-	projectEntry.Connections[name] = config.ConnectionProfile{URL: value}
-	becameDefault := projectEntry.DefaultSource == ""
+	connections[name] = config.ConnectionProfile{URL: value}
+	becameDefault := defaultSource == ""
 	if becameDefault {
-		projectEntry.DefaultSource = name
+		defaultSource = name
 	}
-	global.Projects[projectIDValue] = projectEntry
-	if err := config.WriteGlobal(path, global); err != nil {
+	if err := save(connections, defaultSource); err != nil {
 		return err
 	}
-	fmt.Fprintf(runtime.Out, "Connection profile %s/%s saved", projectIDValue, name)
+	fmt.Fprintf(runtime.Out, "Connection profile %s/%s saved in %s", projectIDValue, name, connectionScopeLabel(scope))
 	if becameDefault {
 		fmt.Fprint(runtime.Out, " and set as the project default")
 	}
@@ -185,6 +223,10 @@ func (runtime *Runtime) runConnectionAdd(name, requestedProject string) error {
 }
 
 func (runtime *Runtime) runConnectionEdit(name, requestedProject string) error {
+	return runtime.runConnectionEditScoped(name, requestedProject, connectionScopeGlobalProject)
+}
+
+func (runtime *Runtime) runConnectionEditScoped(name, requestedProject, scope string) error {
 	if err := validateConnectionName(name); err != nil {
 		return err
 	}
@@ -192,34 +234,38 @@ func (runtime *Runtime) runConnectionEdit(name, requestedProject string) error {
 	if err != nil {
 		return err
 	}
-	global, path, err := runtime.loadGlobalConfig()
+	connections, defaultSource, save, err := runtime.connectionScope(requestedProject, scope)
 	if err != nil {
 		return err
 	}
-	projectEntry, exists := global.Projects[projectIDValue]
-	if !exists {
-		return fmt.Errorf("project %q was not found", projectIDValue)
-	}
-	if _, exists := projectEntry.Connections[name]; !exists {
+	if _, exists := connections[name]; !exists {
 		return fmt.Errorf("connection profile %q was not found in project %q", name, projectIDValue)
 	}
-	value, err := runtime.promptSensitive("New connection URL or op:// reference")
+	runtime.printProjectConnectionWarning(scope)
+	prompt := "New connection URL or op:// reference"
+	if scope == connectionScopeProject {
+		prompt = "New 1Password op:// reference"
+	}
+	value, err := runtime.promptSensitive(prompt)
 	if err != nil {
 		return err
 	}
 	if err := validateStoredConnection(value); err != nil {
 		return err
 	}
-	projectEntry.Connections[name] = config.ConnectionProfile{URL: value}
-	global.Projects[projectIDValue] = projectEntry
-	if err := config.WriteGlobal(path, global); err != nil {
+	connections[name] = config.ConnectionProfile{URL: value}
+	if err := save(connections, defaultSource); err != nil {
 		return err
 	}
-	fmt.Fprintf(runtime.Out, "Connection profile %s/%s updated\n", projectIDValue, name)
+	fmt.Fprintf(runtime.Out, "Connection profile %s/%s updated in %s\n", projectIDValue, name, connectionScopeLabel(scope))
 	return nil
 }
 
 func (runtime *Runtime) runConnectionRemove(name, requestedProject string, assumeYes bool) error {
+	return runtime.runConnectionRemoveScoped(name, requestedProject, connectionScopeGlobalProject, assumeYes)
+}
+
+func (runtime *Runtime) runConnectionRemoveScoped(name, requestedProject, scope string, assumeYes bool) error {
 	if err := validateConnectionName(name); err != nil {
 		return err
 	}
@@ -227,19 +273,15 @@ func (runtime *Runtime) runConnectionRemove(name, requestedProject string, assum
 	if err != nil {
 		return err
 	}
-	global, path, err := runtime.loadGlobalConfig()
+	connections, defaultSource, save, err := runtime.connectionScope(requestedProject, scope)
 	if err != nil {
 		return err
 	}
-	projectEntry, exists := global.Projects[projectIDValue]
-	if !exists {
-		return fmt.Errorf("project %q was not found", projectIDValue)
-	}
-	if _, exists := projectEntry.Connections[name]; !exists {
+	if _, exists := connections[name]; !exists {
 		return fmt.Errorf("connection profile %q was not found in project %q", name, projectIDValue)
 	}
 	if !assumeYes {
-		confirmed, err := runtime.confirm(fmt.Sprintf("Remove connection profile %s/%s?", projectIDValue, name))
+		confirmed, err := runtime.confirm(fmt.Sprintf("Remove connection profile %s/%s from %s?", projectIDValue, name, connectionScopeLabel(scope)))
 		if err != nil {
 			return err
 		}
@@ -247,15 +289,23 @@ func (runtime *Runtime) runConnectionRemove(name, requestedProject string, assum
 			return errors.New("connection removal was cancelled")
 		}
 	}
-	delete(projectEntry.Connections, name)
-	if projectEntry.DefaultSource == name {
-		projectEntry.DefaultSource = ""
+	delete(connections, name)
+	if defaultSource == name {
+		env, loadErr := runtime.environmentForProject(projectIDValue)
+		keepDefault := false
+		if loadErr == nil && scope == connectionScopeProject {
+			_, keepDefault = env.effective.Global.ConnectionsForProject(projectIDValue)[name]
+		} else if loadErr == nil {
+			_, keepDefault = env.effective.Project.Connections[name]
+		}
+		if !keepDefault {
+			defaultSource = ""
+		}
 	}
-	global.Projects[projectIDValue] = projectEntry
-	if err := config.WriteGlobal(path, global); err != nil {
+	if err := save(connections, defaultSource); err != nil {
 		return err
 	}
-	fmt.Fprintf(runtime.Out, "Connection profile %s/%s removed\n", projectIDValue, name)
+	fmt.Fprintf(runtime.Out, "Connection profile %s/%s removed from %s\n", projectIDValue, name, connectionScopeLabel(scope))
 	return nil
 }
 
@@ -267,15 +317,11 @@ func (runtime *Runtime) runConnectionTest(name, requestedProject string) error {
 	if err != nil {
 		return err
 	}
-	global, _, err := runtime.loadGlobalConfig()
+	env, err := runtime.environmentForProject(projectIDValue)
 	if err != nil {
 		return err
 	}
-	projectEntry, exists := global.Projects[projectIDValue]
-	if !exists {
-		return fmt.Errorf("project %q was not found", projectIDValue)
-	}
-	profile, exists := projectEntry.Connections[name]
+	profile, exists := env.effective.Connections[name]
 	if !exists {
 		return fmt.Errorf("connection profile %q was not found in project %q", name, projectIDValue)
 	}
@@ -289,6 +335,85 @@ func (runtime *Runtime) runConnectionTest(name, requestedProject string) error {
 	}
 	fmt.Fprintf(runtime.Out, "%s/%s: valid %s profile for %s/%s (database connectivity was not attempted)\n", projectIDValue, name, resolved.Driver, resolved.MaskedHost(), resolved.Database)
 	return nil
+}
+
+func (runtime *Runtime) connectionScope(requestedProject, scope string) (map[string]config.ConnectionProfile, string, func(map[string]config.ConnectionProfile, string) error, error) {
+	projectIDValue, err := runtime.connectionProjectID(requestedProject)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	switch scope {
+	case connectionScopeProject:
+		env, err := runtime.load(true)
+		if err != nil {
+			return nil, "", nil, err
+		}
+		if env.effective.ProjectID != projectIDValue {
+			return nil, "", nil, errors.New("project scope requires running inside the selected project")
+		}
+		projectFile := env.effective.Project
+		return projectFile.Connections, env.effective.DefaultSource, func(connections map[string]config.ConnectionProfile, defaultSource string) error {
+			projectFile.Connections = connections
+			if err := config.WriteProject(env.context.ProjectFile, projectFile); err != nil {
+				return err
+			}
+			if defaultSource == env.effective.DefaultSource {
+				return nil
+			}
+			global := env.effective.Global
+			if global.Projects == nil {
+				global.Projects = make(map[string]config.Project)
+			}
+			projectEntry := global.Projects[projectIDValue]
+			projectEntry.DefaultSource = defaultSource
+			global.Projects[projectIDValue] = projectEntry
+			path, err := config.GlobalPath()
+			if err != nil {
+				return err
+			}
+			return config.WriteGlobal(path, global)
+		}, nil
+	case connectionScopeGlobalProject:
+		global, path, err := runtime.loadGlobalConfig()
+		if err != nil {
+			return nil, "", nil, err
+		}
+		if global.Projects == nil {
+			global.Projects = make(map[string]config.Project)
+		}
+		projectEntry := global.Projects[projectIDValue]
+		return projectEntry.Connections, projectEntry.DefaultSource, func(connections map[string]config.ConnectionProfile, defaultSource string) error {
+			projectEntry.Connections = connections
+			projectEntry.DefaultSource = defaultSource
+			global.Projects[projectIDValue] = projectEntry
+			return config.WriteGlobal(path, global)
+		}, nil
+	default:
+		return nil, "", nil, errors.New("connection scope must be project or project-global")
+	}
+}
+
+func (runtime *Runtime) printProjectConnectionWarning(scope string) {
+	if scope == connectionScopeProject {
+		fmt.Fprintln(runtime.Out, "Note: .dbsync.yml may be version-controlled; project connections accept only op:// references.")
+	}
+}
+
+func connectionOrigin(env environment, name string) (string, bool) {
+	if _, exists := env.effective.Project.Connections[name]; exists {
+		return connectionScopeProject, true
+	}
+	if _, exists := env.effective.Global.Projects[env.effective.ProjectID].Connections[name]; exists {
+		return connectionScopeGlobalProject, true
+	}
+	return "", false
+}
+
+func connectionScopeLabel(scope string) string {
+	if scope == connectionScopeProject {
+		return "project file"
+	}
+	return "project in global config"
 }
 
 func (runtime *Runtime) connectionProjectID(requested string) (string, error) {

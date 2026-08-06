@@ -72,7 +72,7 @@ DBSnap CLI detects Laravel from `artisan` and Prisma from `prisma/schema.prisma`
 
 `dbs init` creates or updates:
 
-- `.dbsync.yml` in the project, safe to commit;
+- `.dbsync.yml` in the project, initially without secrets;
 - `~/.config/dbs/config.yml`, private with mode `0600`;
 - the global project entry that maps the project ID to its directory.
 
@@ -87,10 +87,11 @@ dbs connections test production
 ```
 
 `add` asks for a PostgreSQL, MySQL, or MariaDB URL, or an `op://` reference.
-The value is not echoed while typing in an interactive terminal and is stored
-only in the private global configuration file. When run inside a configured
-project, the profile belongs to that project. The first profile is selected as
-the project's default source automatically.
+The value is not echoed while typing. By default it is stored in the private
+global configuration under the current project. The version-controlled
+`.dbsync.yml` accepts only `op://` references through `--scope project`; direct
+URLs remain in the global file. The first project profile becomes the default
+source.
 
 Configure the snapshot directory if the default is not suitable:
 
@@ -282,7 +283,9 @@ path, and exact restore command. After a completed interactive action, DBSnap CL
 repeat that action, return to its previous submenu, return to the main menu, or
 exit. Lists and restore/delete selectors always place the newest snapshot first.
 Interactive restores also ask whether to keep the snapshot or move it to the
-macOS Trash after a successful restore.
+macOS Trash after a successful restore. The Snapshots menu can also move every
+snapshot belonging to the active project to the Trash or open the configured
+backup directory in Finder.
 
 Primary submenus end with `← Back to main menu`. Selectors inside a workflow use
 `← Back`, making the destination explicit instead of relying on an undocumented
@@ -293,6 +296,10 @@ example, pressing left while selecting a snapshot source returns to the
 Snapshots submenu; pressing it from the Snapshots submenu returns to the main
 menu. The shortcut is displayed below each selector.
 
+After an interactive action, the equivalent direct-command block lists the
+available flags and the matching `--help` command. Command help includes
+copyable examples for the main workflows.
+
 ## Command list
 
 | Command | Purpose |
@@ -302,6 +309,7 @@ menu. The shortcut is displayed below each selector.
 | `dbs pull [profile]` | Snapshot a remote profile and restore it locally. |
 | `dbs pull [profile] --yes` | Skip only the local restore confirmation. |
 | `dbs pull [profile] --delete-after-restore` | Move the generated snapshot to the Trash after a successful local restore. |
+| `dbs pull [profile] --delete-local-backup-after-restore` | Move the temporary local safety backup to the Trash after a successful restore. |
 | `dbs snapshot --local` | Snapshot the database detected from the current Laravel or Prisma project. |
 | `dbs snapshot [profile]` | Snapshot the current project's default or selected profile. |
 | `dbs snapshot --project <project>` | Snapshot a project default from any directory. |
@@ -311,11 +319,16 @@ menu. The shortcut is displayed below each selector.
 | `dbs restore <snapshot> --to <profile>` | Restore to a remote profile in the current project with reinforced confirmation. |
 | `dbs list [--project <project>]` | List snapshots for the current or explicit project. |
 | `dbs delete <snapshot> [--project <project>]` | Move a snapshot and its metadata to the Trash. |
+| `dbs delete --all --project <project> --yes` | Move every snapshot belonging to the explicit project to the Trash. |
+| `dbs run <name>` | Run a custom command configured in the current project's `.dbsync.yml`. |
+| `dbs run <name> --yes` | Run the configured project command without confirmation. |
+| `dbs commands add <name> --scope <project\|project-global\|global>` | Add a custom command through a prompt. |
+| `dbs commands remove <name> --scope <project\|project-global\|global>` | Remove a custom command after confirmation. |
 | `dbs connections` | List profiles grouped by project; alias for `dbs connections list`. |
 | `dbs connections list [--project <project>]` | List project profiles without resolving 1Password references. |
-| `dbs connections add <name> [--project <project>]` | Add a project profile through a private prompt. |
-| `dbs connections edit <name> [--project <project>]` | Replace a project profile value through a private prompt. |
-| `dbs connections remove <name> [--project <project>]` | Remove a project profile after confirmation. |
+| `dbs connections add <name> [--project <project>] [--scope <project\|project-global>]` | Add a project profile through a private prompt. |
+| `dbs connections edit <name> [--project <project>] [--scope <project\|project-global>]` | Replace a stored project profile value through a private prompt. |
+| `dbs connections remove <name> [--project <project>] [--scope <project\|project-global>]` | Remove a stored project profile after confirmation. |
 | `dbs connections test <name> [--project <project>]` | Resolve and validate one project profile without connecting to its database. |
 | `dbs config show` | Show effective configuration without connection URLs. |
 | `dbs config set snapshots-dir <dir>` | Set the global snapshot directory. |
@@ -343,10 +356,16 @@ For local database resolution, DBSnap CLI applies:
 2. the matching global project configuration;
 3. Laravel or Prisma autodetection.
 
-The project configuration may override the project ID, snapshot directory, and
-names of local environment variables. It cannot contain connection URLs,
-passwords, tokens, remote credentials, or `op://` references. Unknown fields
-are rejected.
+The project configuration may override the project ID, snapshot directory,
+local environment-variable names, and named connections using only `op://`
+references. Project connections override matching definitions from
+`projects.<project>.connections` in the global file. Direct URLs are accepted
+only in the private global file. There is no connection scope shared by every
+project. Unknown fields are rejected.
+
+Custom commands are merged by name in three levels: top-level global commands,
+private `projects.<project>.commands` in the global file, then `.dbsync.yml`.
+Each lower level overrides the matching name above it.
 
 See [configuration](docs/configuration.md) for every supported field and
 example.

@@ -19,7 +19,7 @@ import (
 
 func newListCommand(runtime *Runtime) *cobra.Command {
 	var projectIDValue string
-	command := &cobra.Command{Use: "list", Short: "List available snapshots", Args: cobra.NoArgs,
+	command := &cobra.Command{Use: "list", Short: "List available snapshots", Example: "  dbs list\n  dbs list --project my-app", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runList(projectIDValue) }}
 	command.Flags().StringVar(&projectIDValue, "project", "", "project ID (inferred from the current directory when possible)")
 	return command
@@ -145,14 +145,17 @@ func pluralize(word string, count int) string {
 }
 
 func newConfigCommand(runtime *Runtime) *cobra.Command {
-	command := &cobra.Command{Use: "config", Short: "Inspect and update DBSnap CLI configuration"}
-	command.AddCommand(&cobra.Command{Use: "show", Short: "Show effective configuration with secrets masked", Args: cobra.NoArgs,
+	command := &cobra.Command{Use: "config", Short: "Inspect and update DBSnap CLI configuration", Example: "  dbs config show\n  dbs config set snapshots-dir ~/BACKUPS_DB"}
+	command.AddCommand(&cobra.Command{Use: "show", Short: "Show effective configuration with secrets masked", Example: "  dbs config show", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runConfigShow() }})
 	var projectIDValue string
 	setCommand := &cobra.Command{
 		Use:   "set <key> <value>",
 		Short: "Set a supported global or project configuration value",
-		Args:  cobra.ExactArgs(2),
+		Example: `  dbs config set snapshots-dir ~/BACKUPS_DB
+  dbs config set default-source production
+  dbs config set default-source production --project my-app`,
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runtime.runConfigSet(args[0], args[1], projectIDValue)
 		},
@@ -193,6 +196,13 @@ func (runtime *Runtime) runConfigShow() error {
 		fmt.Fprintf(runtime.Out, "connections: %s\n", strings.Join(sortedProfileNames(env.effective.Connections), ", "))
 	} else {
 		fmt.Fprintln(runtime.Out, "connections: select a project with --project where supported")
+	}
+	if len(env.effective.Commands) > 0 {
+		commands := make([]string, 0, len(env.effective.Commands))
+		for _, name := range sortedCommandNames(env.effective.Commands) {
+			commands = append(commands, fmt.Sprintf("%s (%s)", name, commandScopeLabel(commandOrigin(env, name))))
+		}
+		fmt.Fprintf(runtime.Out, "commands: %s\n", strings.Join(commands, ", "))
 	}
 	projectNames := sortedProjectNames(env.effective.Global.Projects)
 	fmt.Fprintf(runtime.Out, "projects: %s\n", strings.Join(projectNames, ", "))
@@ -268,11 +278,13 @@ func (runtime *Runtime) runDoctor(ctx context.Context) error {
 		fmt.Fprintln(runtime.Out, "PostgreSQL Docker fallback: unavailable")
 	}
 	for _, projectIDValue := range sortedProjectNames(env.effective.Global.Projects) {
-		projectEffective := env.effective
-		projectEffective.ProjectID = projectIDValue
-		projectEffective.Connections = env.effective.Global.ConnectionsForProject(projectIDValue)
-		for _, name := range sortedProfileNames(projectEffective.Connections) {
-			if _, err := runtime.resolveProfile(projectEffective, name); err != nil {
+		projectEnv, err := runtime.environmentForProject(projectIDValue)
+		if err != nil {
+			fmt.Fprintf(runtime.Out, "Project %s: unavailable (%v)\n", projectIDValue, err)
+			continue
+		}
+		for _, name := range sortedProfileNames(projectEnv.effective.Connections) {
+			if _, err := runtime.resolveProfile(projectEnv.effective, name); err != nil {
 				fmt.Fprintf(runtime.Out, "Profile %s/%s: unavailable (%v)\n", projectIDValue, name, err)
 			} else {
 				fmt.Fprintf(runtime.Out, "Profile %s/%s: ok\n", projectIDValue, name)

@@ -11,7 +11,7 @@ func TestInteractiveMenuShowsOrderedActionGroups(t *testing.T) {
 	view := NewMenu().View()
 
 	for _, label := range []string{
-		"Snapshots", "Synchronize remote to local", "Connections", "Switch project", "Configure", "Run diagnostics",
+		"Snapshots", "Synchronize remote to local", "Commands", "Connections", "Switch project", "Configure", "Run diagnostics",
 	} {
 		require.Contains(t, view, label)
 	}

@@ -14,10 +14,11 @@ When the current project is not initialized, the first action is
 
 1. Snapshots: List, Create, Restore locally, Restore to a saved connection, or Delete.
 2. Synchronize remote to local.
-3. Connections.
-4. Switch project.
-5. Configure.
-6. Run diagnostics.
+3. Commands.
+4. Connections.
+5. Switch project.
+6. Configure.
+7. Run diagnostics.
 
 Inside a configured directory, DBSnap CLI selects that project automatically and
 shows its directory, default saved connection, saved connection names, local
@@ -40,11 +41,15 @@ DBSnap CLI offers contextual choices to repeat the action, return to its previou
 submenu, return to the main menu, or exit. Before executing an action, it prints
 the equivalent direct command without connection URLs or passwords.
 
-The Configuration menu opens the private global configuration file in Visual
-Studio Code and waits for the editor to close.
+The Configuration menu opens either the current project's `.dbsync.yml` or the
+private global configuration file in Visual Studio Code and waits for the
+editor to close. Settings are ordered and labeled by Project, Global, and
+PostgreSQL scope.
 
 The interactive interface uses distinct visual states for context, equivalent
-commands, successful changes, informational results, and errors.
+commands, successful changes, informational results, and errors. Each
+equivalent-command block also lists the command's available flags and its
+`--help` invocation. Command help includes practical examples.
 
 The same safety policies are used by the menu and direct commands.
 
@@ -72,6 +77,7 @@ entry.
 dbs pull [profile]
 dbs pull [profile] --yes
 dbs pull [profile] --delete-after-restore
+dbs pull [profile] --delete-local-backup-after-restore
 ```
 
 Creates a remote snapshot and then restores it to the detected local database.
@@ -85,6 +91,10 @@ changed.
 macOS Trash only after the local restore succeeds. Without the flag, the
 snapshot remains in the snapshot store. The interactive workflow asks which
 behavior to use before starting the restore.
+
+`--delete-local-backup-after-restore` moves the temporary `local-before-restore`
+snapshot and its metadata to the Trash after the restore succeeds. Combine both
+deletion flags to retain neither generated backup in the snapshot store.
 
 ## `dbs snapshot`
 
@@ -180,10 +190,38 @@ from newest to oldest.
 dbs delete <snapshot>
 dbs delete <snapshot> --project <project>
 dbs delete <snapshot> --yes
+dbs delete --all --project <project> --yes
 ```
 
 Validates the snapshot and moves both the dump and its `.meta.json` file to
-`~/.Trash/dbs`. Confirmation is required unless `--yes` is supplied.
+`~/.Trash/dbs`. Confirmation is required unless `--yes` is supplied. Bulk
+deletion requires `--project` so its scope is always explicit.
+
+## `dbs run`
+
+```bash
+dbs run <name>
+dbs run <name> --yes
+```
+
+Runs the effective project command in the directory containing `.dbsync.yml`.
+Top-level global commands are inherited by every project. Commands under
+`projects.<project>.commands` in the global file override them privately for
+one project, and `.dbsync.yml` provides the final versionable override. DBSnap
+CLI shows the command name, source, and exact shell command, then asks for confirmation unless
+`--yes` is supplied. Command names accept only lowercase letters, numbers,
+hyphens, and underscores. The interactive Commands menu exposes all three
+storage scopes during creation and removal.
+
+Manage definitions directly without placing the shell command in shell history:
+
+```bash
+dbs commands add sync --scope project
+dbs commands remove sync --scope project --yes
+```
+
+`commands add` prompts for the shell command. Valid scopes are `project`,
+`project-global`, and `global`.
 
 ## `dbs connections`
 
@@ -203,6 +241,7 @@ as a 1Password reference and is never resolved by this command.
 dbs connections add <name>
 dbs connections edit <name>
 dbs connections add <name> --project <project>
+dbs connections add <name> --scope project
 ```
 
 DBSnap CLI prompts for a supported database URL or an `op://vault/item/field`
@@ -210,13 +249,19 @@ reference. The value is not echoed in an interactive terminal, so it does not
 need to be supplied as a command-line argument. Direct URLs are validated
 before being saved. The current project is inferred from the directory. Pass
 `--project` outside a project; a new project entry without a directory is
-created when necessary. The first connection becomes its default source.
+created when necessary. The default `project-global` scope stores the profile
+under `projects.<project>.connections` in the private global file. Use
+`--scope project` inside the current project to store an `op://` reference in
+`.dbsync.yml`; direct URLs are rejected in that scope. Project-file definitions
+override matching global-project definitions. The first project connection
+becomes its default source.
 
 ### Remove a profile
 
 ```bash
 dbs connections remove <name>
 dbs connections remove <name> --yes
+dbs connections remove <name> --scope project
 ```
 
 Removal asks for confirmation. `--yes` skips only that confirmation.
@@ -301,7 +346,11 @@ That snapshot uses tools matching the destination server, independently from
 the tools selected for the requested archive. If the requested restore fails
 after database recreation, DBSnap CLI automatically recreates the local database from
 the safety snapshot. The safety snapshot is preserved for manual recovery and
-later cleanup.
+later cleanup. After a successful interactive synchronization, the next-step
+menu offers to move this temporary local backup to the macOS Trash.
+
+The interactive Snapshots menu can move all snapshots belonging to the active
+project to the Trash and open the configured snapshot directory in Finder.
 
 ## `dbs completion`
 

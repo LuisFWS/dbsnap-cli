@@ -2,9 +2,19 @@ package config
 
 import (
 	"errors"
+	"regexp"
 
 	"gopkg.in/yaml.v3"
 )
+
+var commandNamePattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
+
+func ValidateCommandName(name string) error {
+	if !commandNamePattern.MatchString(name) {
+		return errors.New("command name may contain only lowercase letters, numbers, hyphens, and underscores")
+	}
+	return nil
+}
 
 type ConnectionProfile struct {
 	URL string `yaml:"url"`
@@ -54,6 +64,7 @@ type Project struct {
 	DefaultSource string                       `yaml:"default_source,omitempty"`
 	Connections   map[string]ConnectionProfile `yaml:"connections,omitempty"`
 	Local         Local                        `yaml:"local,omitempty"`
+	Commands      map[string]string            `yaml:"commands,omitempty"`
 }
 
 type DatabaseClients struct {
@@ -73,12 +84,15 @@ type Global struct {
 	LegacyConnections map[string]ConnectionProfile `yaml:"connections,omitempty"`
 	Projects          map[string]Project           `yaml:"projects,omitempty"`
 	Clients           Clients                      `yaml:"clients,omitempty"`
+	Commands          map[string]string            `yaml:"commands,omitempty"`
 }
 
 type ProjectFile struct {
-	Project      string `yaml:"project"`
-	Local        *Local `yaml:"local,omitempty"`
-	SnapshotsDir string `yaml:"snapshots_dir,omitempty"`
+	Project      string                       `yaml:"project"`
+	Local        *Local                       `yaml:"local,omitempty"`
+	SnapshotsDir string                       `yaml:"snapshots_dir,omitempty"`
+	Connections  map[string]ConnectionProfile `yaml:"connections,omitempty"`
+	Commands     map[string]string            `yaml:"commands,omitempty"`
 }
 
 type Effective struct {
@@ -89,6 +103,7 @@ type Effective struct {
 	DefaultSource string
 	Connections   map[string]ConnectionProfile
 	Local         Local
+	Commands      map[string]string
 }
 
 func (global Global) ConnectionsForProject(projectID string) map[string]ConnectionProfile {
@@ -112,5 +127,19 @@ func (global Global) ConnectionsForProject(projectID string) map[string]Connecti
 		result[name] = profile
 	}
 	result[project.DefaultSource] = legacy
+	return result
+}
+
+func MergeConnections(base, override map[string]ConnectionProfile) map[string]ConnectionProfile {
+	if len(base)+len(override) == 0 {
+		return nil
+	}
+	result := make(map[string]ConnectionProfile, len(base)+len(override))
+	for name, profile := range base {
+		result[name] = profile
+	}
+	for name, profile := range override {
+		result[name] = profile
+	}
 	return result
 }

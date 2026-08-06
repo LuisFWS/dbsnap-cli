@@ -14,6 +14,7 @@ import (
 	"github.com/LuisFWS/dbsnap-cli/internal/database"
 	"github.com/LuisFWS/dbsnap-cli/internal/operations"
 	"github.com/LuisFWS/dbsnap-cli/internal/snapshot"
+	"github.com/LuisFWS/dbsnap-cli/internal/ui"
 )
 
 const defaultPostgresDockerImage = "postgres:{major}-alpine"
@@ -212,13 +213,18 @@ func (runtime *Runtime) printPostgresPreflight(prepared postgresPreparation, ope
 	if prepared.Mode == "docker" {
 		location = "Docker image " + prepared.Image
 	}
-	fmt.Fprintf(runtime.Out, "PostgreSQL preflight\n  server: %s\n  tools mode: %s\n", prepared.Server.Number, prepared.Mode)
+	fmt.Fprintln(runtime.Out, ui.RenderSectionTitle("PostgreSQL preflight"))
+	fmt.Fprintln(runtime.Out, ui.RenderField("server", prepared.Server.Number))
+	fmt.Fprintln(runtime.Out, ui.RenderField("tools mode", prepared.Mode))
 	if operation == "psql/pg_restore" {
-		fmt.Fprintf(runtime.Out, "  psql: %s\n  pg_restore: %s\n", prepared.Tools.PsqlVersion, prepared.Tools.RestoreVersion)
+		fmt.Fprintln(runtime.Out, ui.RenderField("psql", prepared.Tools.PsqlVersion))
+		fmt.Fprintln(runtime.Out, ui.RenderField("pg_restore", prepared.Tools.RestoreVersion))
 	} else {
-		fmt.Fprintf(runtime.Out, "  pg_dump: %s\n", prepared.Tools.Version)
+		fmt.Fprintln(runtime.Out, ui.RenderField("pg_dump", prepared.Tools.Version))
 	}
-	fmt.Fprintf(runtime.Out, "  location: %s\n  compatibility: executable\n", location)
+	fmt.Fprintln(runtime.Out, ui.RenderField("location", location))
+	fmt.Fprintln(runtime.Out, ui.RenderField("compatibility", "executable"))
+	fmt.Fprintln(runtime.Out)
 }
 
 func postgresOperationPath(toolchain database.PostgresToolchain, operation string) string {

@@ -13,6 +13,7 @@ const (
 	ActionPull        Action = "pull"
 	ActionSnapshots   Action = "snapshots"
 	ActionConnections Action = "connections"
+	ActionCommands    Action = "commands"
 	ActionProject     Action = "project"
 	ActionConfig      Action = "config"
 	ActionDoctor      Action = "doctor"
@@ -26,6 +27,7 @@ type item struct {
 var standardMenuItems = []item{
 	{"Snapshots", ActionSnapshots},
 	{"Synchronize remote to local", ActionPull},
+	{"Commands", ActionCommands},
 	{"Connections", ActionConnections},
 	{"Switch project", ActionProject},
 	{"Configure", ActionConfig},

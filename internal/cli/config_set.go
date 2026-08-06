@@ -130,7 +130,13 @@ func (runtime *Runtime) runConfigSet(key, value, requestedProject string) error 
 		}
 		projectEntry := global.Projects[projectIDValue]
 		migratedLegacy := false
-		if _, exists := projectEntry.Connections[value]; !exists {
+		_, profileExists := projectEntry.Connections[value]
+		if !profileExists {
+			if projectEnv, loadErr := runtime.environmentForProject(projectIDValue); loadErr == nil {
+				_, profileExists = projectEnv.effective.Project.Connections[value]
+			}
+		}
+		if !profileExists {
 			legacy, legacyExists := global.LegacyConnections[value]
 			if !legacyExists {
 				return fmt.Errorf("connection profile %q was not found in project %q", value, projectIDValue)

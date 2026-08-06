@@ -17,7 +17,11 @@ func newSnapshotCommand(runtime *Runtime) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "snapshot [profile]",
 		Short: "Create a snapshot from the local database or a project connection profile",
-		Args:  cobra.MaximumNArgs(1),
+		Example: `  dbs snapshot
+  dbs snapshot production
+  dbs snapshot production --project my-app
+  dbs snapshot --local`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			profile := ""
 			if len(args) == 1 {

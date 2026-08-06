@@ -42,8 +42,12 @@
   misconfigured client or image can disclose data it receives.
 - `dbs connections add` and `edit` read the connection value without terminal
   echo and do not require it as a command-line argument.
-- `.dbsync.yml` is strictly validated because it is intended for version
-  control. Remote credentials belong only in the global configuration.
+- Custom command bodies are displayed before execution so they can be reviewed.
+  Do not store secrets in command strings because the terminal, invoked shell,
+  and child process receive them.
+- `.dbsync.yml` is strictly validated and accepts only `op://` project
+  connection references. Direct connection URLs are restricted to the private
+  global configuration.
 
 DBSnap CLI orchestrates logical dumps. It is not a replacement for physical backups,
 WAL/PITR, server retention, or managed backup services.

@@ -23,6 +23,14 @@ func Load(globalPath, projectPath string) (Effective, error) {
 	if err := readYAML(globalPath, &global); err != nil {
 		return Effective{}, fmt.Errorf("read global configuration: %w", err)
 	}
+	if err := validateCommands(global.Commands); err != nil {
+		return Effective{}, fmt.Errorf("global configuration: %w", err)
+	}
+	for projectIDValue, project := range global.Projects {
+		if err := validateCommands(project.Commands); err != nil {
+			return Effective{}, fmt.Errorf("global project %q: %w", projectIDValue, err)
+		}
+	}
 
 	var project ProjectFile
 	if projectPath != "" {
@@ -39,6 +47,12 @@ func Load(globalPath, projectPath string) (Effective, error) {
 			if err := decoder.Decode(&project); err != nil {
 				return Effective{}, errors.New("project configuration YAML is invalid or contains unsupported fields")
 			}
+			if err := validateProjectConnections(project.Connections); err != nil {
+				return Effective{}, err
+			}
+			if err := validateCommands(project.Commands); err != nil {
+				return Effective{}, err
+			}
 		}
 	}
 
@@ -52,8 +66,25 @@ func Load(globalPath, projectPath string) (Effective, error) {
 	}
 	if found {
 		effective.DefaultSource = globalProject.DefaultSource
-		effective.Connections = global.ConnectionsForProject(effective.ProjectID)
+		effective.Connections = MergeConnections(global.ConnectionsForProject(effective.ProjectID), project.Connections)
 		effective.Local = globalProject.Local
+	} else {
+		effective.Connections = MergeConnections(nil, project.Connections)
+	}
+	commandCount := len(global.Commands) + len(globalProject.Commands) + len(project.Commands)
+	if commandCount > 0 {
+		effective.Commands = make(map[string]string, commandCount)
+		for name, command := range global.Commands {
+			effective.Commands[name] = command
+		}
+		if found {
+			for name, command := range globalProject.Commands {
+				effective.Commands[name] = command
+			}
+		}
+		for name, command := range project.Commands {
+			effective.Commands[name] = command
+		}
 	}
 	if project.Local != nil {
 		effective.Local = mergeLocal(effective.Local, *project.Local)
@@ -122,6 +153,14 @@ func WriteGlobal(path string, global Global) error {
 	if path == "" {
 		return errors.New("global configuration path is required")
 	}
+	if err := validateCommands(global.Commands); err != nil {
+		return err
+	}
+	for projectIDValue, project := range global.Projects {
+		if err := validateCommands(project.Commands); err != nil {
+			return fmt.Errorf("global project %q: %w", projectIDValue, err)
+		}
+	}
 	data, err := yaml.Marshal(global)
 	if err != nil {
 		return fmt.Errorf("encode global configuration: %w", err)
@@ -156,6 +195,12 @@ func WriteProject(path string, project ProjectFile) error {
 	if path == "" {
 		return errors.New("project configuration path is required")
 	}
+	if err := validateCommands(project.Commands); err != nil {
+		return err
+	}
+	if err := validateProjectConnections(project.Connections); err != nil {
+		return err
+	}
 	data, err := yaml.Marshal(project)
 	if err != nil {
 		return errors.New("could not encode project configuration")
@@ -189,6 +234,27 @@ func WriteProject(path string, project ProjectFile) error {
 	return nil
 }
 
+func validateProjectConnections(connections map[string]ConnectionProfile) error {
+	for _, profile := range connections {
+		if !strings.HasPrefix(strings.TrimSpace(profile.URL), "op://") {
+			return errors.New("project connections may contain only op:// references; store direct URLs in the global project configuration")
+		}
+	}
+	return nil
+}
+
+func validateCommands(commands map[string]string) error {
+	for name, command := range commands {
+		if err := ValidateCommandName(name); err != nil {
+			return fmt.Errorf("invalid project command %q: %w", name, err)
+		}
+		if strings.TrimSpace(command) == "" {
+			return fmt.Errorf("project command %q cannot be empty", name)
+		}
+	}
+	return nil
+}
+
 func readYAML(path string, destination any) error {
 	if path == "" {
 		return nil
@@ -214,7 +280,7 @@ func rejectProjectSecrets(data []byte) error {
 		return fmt.Errorf("parse project configuration: %w", err)
 	}
 	if hasProjectSecret(&node, "") {
-		return errors.New("project configuration cannot contain remote URLs or 1Password references")
+		return errors.New("project configuration contains a connection value outside the connections mapping")
 	}
 	return nil
 }
@@ -228,10 +294,14 @@ func hasProjectSecret(node *yaml.Node, key string) bool {
 	}
 	if node.Kind == yaml.MappingNode {
 		for index := 0; index+1 < len(node.Content); index += 2 {
+			if node.Content[index].Value == "connections" {
+				continue
+			}
 			if hasProjectSecret(node.Content[index+1], node.Content[index].Value) {
 				return true
 			}
 		}
+		return false
 	}
 	for _, child := range node.Content {
 		if hasProjectSecret(child, key) {

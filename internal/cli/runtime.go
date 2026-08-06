@@ -22,20 +22,24 @@ import (
 )
 
 type Runtime struct {
-	In            io.Reader
-	Out           io.Writer
-	ErrOut        io.Writer
-	Getwd         func() (string, error)
-	LookPath      func(string) (string, error)
-	RunEditor     func(*exec.Cmd) error
-	Choose        func(string, []ui.Choice) (string, error)
-	PromptValue   func(string) (string, error)
-	Clients       operations.ClientFactory
-	activeProject string
-	reader        *bufio.Reader
-	resultOutput  io.Writer
-	resultWriter  *ui.ResultWriter
-	directCommand string
+	In                 io.Reader
+	Out                io.Writer
+	ErrOut             io.Writer
+	Getwd              func() (string, error)
+	LookPath           func(string) (string, error)
+	RunEditor          func(*exec.Cmd) error
+	RunOpen            func(*exec.Cmd) error
+	RunProjectCommand  func(*exec.Cmd) error
+	Choose             func(string, []ui.Choice) (string, error)
+	PromptValue        func(string) (string, error)
+	Clients            operations.ClientFactory
+	activeProject      string
+	reader             *bufio.Reader
+	resultOutput       io.Writer
+	resultWriter       *ui.ResultWriter
+	directCommand      string
+	directCommandHelp  string
+	directCommandFlags []string
 }
 
 type environment struct {
@@ -46,7 +50,8 @@ type environment struct {
 
 func NewRuntime(in io.Reader, out, errOut io.Writer) *Runtime {
 	return &Runtime{
-		In: in, Out: out, ErrOut: errOut, Getwd: os.Getwd, LookPath: exec.LookPath, RunEditor: (*exec.Cmd).Run,
+		In: in, Out: out, ErrOut: errOut, Getwd: os.Getwd, LookPath: exec.LookPath,
+		RunEditor: (*exec.Cmd).Run, RunOpen: (*exec.Cmd).Run, RunProjectCommand: (*exec.Cmd).Run,
 		PromptValue: ui.Prompt,
 	}
 }
@@ -105,7 +110,7 @@ func (runtime *Runtime) environmentForProject(projectIDValue string) (environmen
 	}
 	effective.ProjectID = projectIDValue
 	effective.DefaultSource = projectEntry.DefaultSource
-	effective.Connections = effective.Global.ConnectionsForProject(projectIDValue)
+	effective.Connections = config.MergeConnections(effective.Global.ConnectionsForProject(projectIDValue), effective.Project.Connections)
 	snapshotsDir, err := resolveSnapshotsDir(effective.SnapshotsDir)
 	if err != nil {
 		return environment{}, err
@@ -172,6 +177,9 @@ func (runtime *Runtime) policy(assumeYes bool) operations.Policy {
 }
 
 func (runtime *Runtime) confirm(message string) (bool, error) {
+	if runtime.resultWriter != nil {
+		fmt.Fprintf(runtime.Out, "\n%s\n", ui.RenderSectionTitle("Confirmation"))
+	}
 	value, err := runtime.prompt(message + " [y/N]")
 	if err != nil {
 		return false, err
@@ -213,16 +221,18 @@ func (runtime *Runtime) promptSensitive(message string) (string, error) {
 }
 
 func (runtime *Runtime) printPlan(title string, source, destination *connection.Connection, file string) {
-	fmt.Fprintf(runtime.Out, "%s\n", title)
+	fmt.Fprintln(runtime.Out, ui.RenderSectionTitle("Plan"))
+	fmt.Fprintln(runtime.Out, ui.RenderField("Action", strings.TrimPrefix(title, "Plan: ")))
 	if source != nil {
-		fmt.Fprintf(runtime.Out, "  source: %s %s/%s\n", source.Driver, source.MaskedHost(), source.Database)
+		fmt.Fprintln(runtime.Out, ui.RenderField("Source", fmt.Sprintf("%s %s/%s", source.Driver, source.MaskedHost(), source.Database)))
 	}
 	if destination != nil {
-		fmt.Fprintf(runtime.Out, "  destination: %s %s/%s\n", destination.Driver, destination.MaskedHost(), destination.Database)
+		fmt.Fprintln(runtime.Out, ui.RenderField("Destination", fmt.Sprintf("%s %s/%s", destination.Driver, destination.MaskedHost(), destination.Database)))
 	}
 	if file != "" {
-		fmt.Fprintf(runtime.Out, "  snapshot: %s\n", file)
+		fmt.Fprintln(runtime.Out, ui.RenderField("Snapshot", file))
 	}
+	fmt.Fprintln(runtime.Out)
 }
 
 func (runtime *Runtime) resolveSnapshot(store snapshot.Store, value string) (string, error) {
@@ -265,6 +275,7 @@ func sortedProfileNames(connections map[string]config.ConnectionProfile) []strin
 }
 
 func selectProject(env *environment, requested string) (config.Project, error) {
+	currentProjectID := env.effective.ProjectID
 	projectIDValue := strings.TrimSpace(requested)
 	if projectIDValue == "" {
 		projectIDValue = env.effective.ProjectID
@@ -278,7 +289,9 @@ func selectProject(env *environment, requested string) (config.Project, error) {
 	}
 	env.effective.ProjectID = projectIDValue
 	env.effective.DefaultSource = projectEntry.DefaultSource
-	env.effective.Connections = env.effective.Global.ConnectionsForProject(projectIDValue)
+	if projectIDValue != currentProjectID {
+		env.effective.Connections = env.effective.Global.ConnectionsForProject(projectIDValue)
+	}
 	return projectEntry, nil
 }
 

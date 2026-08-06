@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/LuisFWS/dbsnap-cli/internal/config"
 	"github.com/LuisFWS/dbsnap-cli/internal/connection"
 	"github.com/LuisFWS/dbsnap-cli/internal/snapshot"
+	"github.com/LuisFWS/dbsnap-cli/internal/ui"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,6 +34,42 @@ func TestDeleteMovesSnapshotAndMetadataToTrash(t *testing.T) {
 	require.FileExists(t, destination)
 	require.FileExists(t, destination+".meta.json")
 	require.Contains(t, output.String(), "Snapshot moved to Trash")
+}
+
+func TestDeleteAllSnapshotsMovesOnlyCurrentProjectToTrash(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root, storeRoot := configuredLaravelProject(t)
+	current := saveTestSnapshot(t, storeRoot, "mx2", "production", "mx2")
+	other := saveTestSnapshot(t, storeRoot, "other", "production", "other")
+	runtime := NewRuntime(strings.NewReader("y\n"), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+
+	require.NoError(t, runtime.runDeleteAll("mx2", false))
+
+	require.NoFileExists(t, current.Path)
+	require.FileExists(t, other.Path)
+	require.FileExists(t, filepath.Join(home, ".Trash", "dbs", filepath.Base(current.Path)))
+}
+
+func TestDeleteAllRequiresExplicitProject(t *testing.T) {
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+
+	require.EqualError(t, runtime.runDeleteAll("", true), "--all requires --project to identify the exact deletion scope")
+	require.NotNil(t, newDeleteCommand(runtime).Flags().Lookup("all"))
+}
+
+func TestOpenBackupFolderUsesConfiguredSnapshotDirectory(t *testing.T) {
+	root, storeRoot := configuredLaravelProject(t)
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+	runtime.Choose = func(string, []ui.Choice) (string, error) { return interactiveBack, nil }
+	runtime.RunOpen = func(command *exec.Cmd) error {
+		require.Equal(t, []string{"open", storeRoot}, command.Args)
+		return nil
+	}
+
+	require.NoError(t, runtime.interactiveOpenBackupFolder("mx2"))
 }
 
 func TestListFiltersSnapshotsByProject(t *testing.T) {

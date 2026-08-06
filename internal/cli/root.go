@@ -58,7 +58,7 @@ func newRootCommand(version string, runtime *Runtime) *cobra.Command {
 	cmd.AddCommand(
 		newInitCommand(runtime), newPullCommand(runtime), newSnapshotCommand(runtime),
 		newRestoreCommand(runtime), newListCommand(runtime), newDeleteCommand(runtime), newConnectionsCommand(runtime),
-		newConfigCommand(runtime), newDoctorCommand(runtime),
+		newRunCommand(runtime), newCommandsCommand(runtime), newConfigCommand(runtime), newDoctorCommand(runtime),
 	)
 	return cmd
 }

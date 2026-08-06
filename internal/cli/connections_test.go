@@ -60,6 +60,39 @@ func TestConnectionAddScopesToCurrentProjectAndSetsFirstAsDefault(t *testing.T) 
 	require.NotContains(t, output.String(), "database.example.com")
 }
 
+func TestProjectFileConnectionOverridesGlobalAndRemovalRevealsGlobal(t *testing.T) {
+	root, _ := configuredLaravelProject(t)
+	runtime := NewRuntime(strings.NewReader("postgresql://global:secret@host/global_db\nop://Private/Project/database_url\n"), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+
+	require.NoError(t, runtime.runConnectionAddScoped("production", "", connectionScopeGlobalProject))
+	require.NoError(t, runtime.runConnectionAddScoped("production", "", connectionScopeProject))
+	effective, err := config.Load("", filepath.Join(root, ".dbsync.yml"))
+	require.NoError(t, err)
+	require.Equal(t, "op://Private/Project/database_url", effective.Connections["production"].URL)
+
+	require.NoError(t, runtime.runConnectionRemoveScoped("production", "", connectionScopeProject, true))
+	effective, err = config.Load("", filepath.Join(root, ".dbsync.yml"))
+	require.NoError(t, err)
+	require.Equal(t, "postgresql://global:secret@host/global_db", effective.Connections["production"].URL)
+}
+
+func TestProjectFileConnectionCanBecomeDefaultSource(t *testing.T) {
+	root, _ := configuredLaravelProject(t)
+	runtime := NewRuntime(strings.NewReader("op://Private/Staging/database_url\n"), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+	require.NoError(t, runtime.runConnectionAddScoped("staging", "", connectionScopeProject))
+
+	effective, err := config.Load("", filepath.Join(root, ".dbsync.yml"))
+	require.NoError(t, err)
+	require.Equal(t, "staging", effective.DefaultSource)
+
+	require.NoError(t, runtime.runConnectionRemoveScoped("staging", "", connectionScopeProject, true))
+	effective, err = config.Load("", filepath.Join(root, ".dbsync.yml"))
+	require.NoError(t, err)
+	require.Empty(t, effective.DefaultSource)
+}
+
 func TestConnectionAddSupportsProjectWithoutDirectory(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	runtime := NewRuntime(strings.NewReader("postgresql://user:secret@host/app\n"), &bytes.Buffer{}, &bytes.Buffer{})
@@ -117,6 +150,75 @@ func TestConnectionListDoesNotResolveOnePasswordReference(t *testing.T) {
 	require.Contains(t, output.String(), "production")
 	require.Contains(t, output.String(), "1Password")
 	require.NotContains(t, output.String(), "Private/Production")
+}
+
+func TestProjectConnectionScopeWarnsAboutVersionControl(t *testing.T) {
+	root, _ := configuredLaravelProject(t)
+	output := &bytes.Buffer{}
+	runtime := NewRuntime(strings.NewReader("op://Private/Staging/database_url\n"), output, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+
+	require.NoError(t, runtime.runConnectionAddScoped("staging", "", connectionScopeProject))
+
+	require.Contains(t, output.String(), ".dbsync.yml may be version-controlled")
+	require.Contains(t, output.String(), "only op:// references")
+}
+
+func TestProjectConnectionScopeRejectsDirectURL(t *testing.T) {
+	root, _ := configuredLaravelProject(t)
+	runtime := NewRuntime(strings.NewReader("postgresql://user:secret@host/app\n"), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+
+	err := runtime.runConnectionAddScoped("staging", "", connectionScopeProject)
+
+	require.ErrorContains(t, err, "only op:// references")
+	require.NotContains(t, err.Error(), "secret")
+}
+
+func TestConnectionListContinuesPastInvalidRegisteredProject(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	invalidDirectory := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(invalidDirectory, ".dbsync.yml"), []byte("unsupported: true\n"), 0o600))
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	require.NoError(t, config.WriteGlobal(path, config.Global{Projects: map[string]config.Project{
+		"broken": {Directory: invalidDirectory},
+		"valid": {Connections: map[string]config.ConnectionProfile{
+			"production": {URL: "postgresql://user:secret@host/app"},
+		}},
+	}}))
+	output := &bytes.Buffer{}
+	errorsOutput := &bytes.Buffer{}
+	runtime := NewRuntime(strings.NewReader(""), output, errorsOutput)
+
+	require.NoError(t, runtime.runConnections(""))
+	require.Contains(t, output.String(), "production")
+	require.Contains(t, errorsOutput.String(), "Project broken: unavailable")
+	require.Error(t, runtime.runConnections("broken"))
+}
+
+func TestConnectionListDoesNotDuplicateLegacyDefault(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path, err := config.GlobalPath()
+	require.NoError(t, err)
+	require.NoError(t, config.WriteGlobal(path, config.Global{
+		LegacyConnections: map[string]config.ConnectionProfile{
+			"production": {URL: "postgresql://user:secret@host/app"},
+		},
+		Projects: map[string]config.Project{"app": {DefaultSource: "production"}},
+	}))
+	output := &bytes.Buffer{}
+	runtime := NewRuntime(strings.NewReader(""), output, &bytes.Buffer{})
+
+	require.NoError(t, runtime.runConnections(""))
+	require.Equal(t, 1, strings.Count(output.String(), "production"))
+	require.Contains(t, output.String(), "legacy global")
+
+	output.Reset()
+	require.NoError(t, runtime.runConnections("app"))
+	require.Contains(t, output.String(), "production")
+	require.Contains(t, output.String(), "legacy global")
+	require.Contains(t, output.String(), "yes")
 }
 
 func TestConfigSetGlobalSnapshotsDirectory(t *testing.T) {

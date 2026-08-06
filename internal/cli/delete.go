@@ -13,16 +13,29 @@ import (
 func newDeleteCommand(runtime *Runtime) *cobra.Command {
 	var projectIDValue string
 	var assumeYes bool
+	var deleteAll bool
 	command := &cobra.Command{
-		Use:   "delete <snapshot>",
+		Use:   "delete [snapshot]",
 		Short: "Move a snapshot and its metadata to the Trash",
-		Args:  cobra.ExactArgs(1),
+		Example: `  dbs delete snapshot.dump
+  dbs delete snapshot.dump --project my-app --yes
+  dbs delete --all --project my-app --yes`,
+		Args: func(command *cobra.Command, args []string) error {
+			if deleteAll {
+				return cobra.NoArgs(command, args)
+			}
+			return cobra.ExactArgs(1)(command, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if deleteAll {
+				return runtime.runDeleteAll(projectIDValue, assumeYes)
+			}
 			return runtime.runDelete(args[0], projectIDValue, assumeYes)
 		},
 	}
 	command.Flags().StringVar(&projectIDValue, "project", "", "project ID used to resolve the snapshot")
 	command.Flags().BoolVarP(&assumeYes, "yes", "y", false, "move the snapshot without confirmation")
+	command.Flags().BoolVar(&deleteAll, "all", false, "move every snapshot belonging to the selected project")
 	return command
 }
 
@@ -62,6 +75,50 @@ func (runtime *Runtime) runDelete(value, requestedProject string, assumeYes bool
 		return err
 	}
 	fmt.Fprintf(runtime.Out, "Snapshot moved to Trash: %s\n", destination)
+	return nil
+}
+
+func (runtime *Runtime) runDeleteAll(projectIDValue string, assumeYes bool) error {
+	if projectIDValue == "" {
+		return errors.New("--all requires --project to identify the exact deletion scope")
+	}
+	env, err := runtime.environmentForProject(projectIDValue)
+	if err != nil {
+		return err
+	}
+	records, err := env.store.List()
+	if err != nil {
+		return err
+	}
+	projectRecords := make([]snapshot.Record, 0, len(records))
+	for _, record := range records {
+		if record.Metadata.Project != projectIDValue {
+			continue
+		}
+		validated, err := snapshot.Load(record.Path)
+		if err != nil {
+			return fmt.Errorf("could not validate snapshot %s: %w", filepath.Base(record.Path), err)
+		}
+		projectRecords = append(projectRecords, validated)
+	}
+	if len(projectRecords) == 0 {
+		return fmt.Errorf("project %q has no snapshots to delete", projectIDValue)
+	}
+	if !assumeYes {
+		confirmed, err := runtime.confirm(fmt.Sprintf("Move all %d snapshots for project %q to the Trash?", len(projectRecords), projectIDValue))
+		if err != nil {
+			return err
+		}
+		if !confirmed {
+			return errors.New("snapshot deletion was cancelled")
+		}
+	}
+	for index, record := range projectRecords {
+		if _, err := moveSnapshotToTrash(record); err != nil {
+			return fmt.Errorf("%d of %d snapshots were moved before the operation failed: %w", index, len(projectRecords), err)
+		}
+	}
+	fmt.Fprintf(runtime.Out, "%d snapshots moved to Trash for project %s\n", len(projectRecords), projectIDValue)
 	return nil
 }
 

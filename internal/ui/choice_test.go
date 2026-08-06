@@ -29,7 +29,7 @@ func TestChoiceMenuIncludesMarkerAndPaddingWhenSizingLongItems(t *testing.T) {
 }
 
 func TestChoiceMenuDisplaysNoteBelowMenuAndAboveShortcuts(t *testing.T) {
-	note := CommandMessage("dbs connections list --project crm-basic")
+	note := CommandMessage("dbs connections list --project crm-basic", "dbs connections list --help", []string{"-h, --help", "--project <value>"})
 	menu, _ := newChoiceMenuWithNote("Next step", []Choice{{Label: "Back to main menu", Value: "back"}}, note).
 		Update(tea.WindowSizeMsg{Width: 80})
 	view := menu.(choiceMenu).View()
@@ -39,6 +39,9 @@ func TestChoiceMenuDisplaysNoteBelowMenuAndAboveShortcuts(t *testing.T) {
 	require.Less(t, strings.Index(view, "Back to main menu"), strings.Index(view, divider))
 	require.Less(t, strings.Index(view, divider), strings.Index(view, "Equivalent direct command"))
 	require.Less(t, strings.Index(view, "Equivalent direct command"), strings.Index(view, "↑/↓ navigate"))
+	require.Contains(t, view, "Available flags")
+	require.Contains(t, view, "--project <value>")
+	require.Contains(t, view, "$ dbs connections list --help")
 }
 
 func TestChoiceMenuTreatsLeftAsBack(t *testing.T) {

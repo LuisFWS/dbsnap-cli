@@ -19,7 +19,10 @@ func newRestoreCommand(runtime *Runtime) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "restore <snapshot>",
 		Short: "Restore a snapshot to a local or explicit remote destination",
-		Args:  cobra.ExactArgs(1),
+		Example: `  dbs restore snapshot.dump
+  dbs restore snapshot.dump --yes
+  dbs restore snapshot.dump --to staging --project my-app`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runtime.runRestore(cmd.Context(), args[0], toProfile, projectIDValue, assumeYes, deleteAfterRestore)
 		},

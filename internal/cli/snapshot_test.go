@@ -50,7 +50,8 @@ func TestLocalSnapshotUsesDetectedProjectDatabase(t *testing.T) {
 	require.Equal(t, "mx2", records[0].Metadata.Project)
 	require.Equal(t, "local", records[0].Metadata.Profile)
 	require.Equal(t, "mx2", records[0].Metadata.Database)
-	require.Contains(t, output.String(), "Plan: read-only local snapshot")
+	require.Contains(t, output.String(), "PLAN")
+	require.Contains(t, output.String(), "read-only local snapshot")
 	require.Contains(t, output.String(), "Snapshot saved:")
 	require.NotContains(t, output.String(), "local-password")
 }

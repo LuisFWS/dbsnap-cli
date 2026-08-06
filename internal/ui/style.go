@@ -112,15 +112,25 @@ func RenderListItem(title string) string {
 }
 
 func RenderField(label, value string) string {
-	return mutedStyle.Render(fmt.Sprintf("  %-12s", label)) + value
+	return mutedStyle.Render(fmt.Sprintf("  %-15s", label+":")) + value
 }
 
 func RenderCommandField(label, command string) string {
-	return mutedStyle.Render(fmt.Sprintf("  %-12s", label)) + inlineCommandStyle.Render("$ "+command)
+	return mutedStyle.Render(fmt.Sprintf("  %-15s", label+":")) + inlineCommandStyle.Render("$ "+command)
 }
 
-func CommandMessage(command string) string {
-	return mutedStyle.Render("Equivalent direct command") + "\n" + commandStyle.Render("$ "+command)
+func CommandMessage(command, help string, flags []string) string {
+	message := mutedStyle.Render("Equivalent direct command") + "\n" + commandStyle.Render("$ "+command)
+	if len(flags) > 0 {
+		message += "\n\n" + mutedStyle.Render("Available flags")
+		for _, flag := range flags {
+			message += "\n" + commandStyle.Render(flag)
+		}
+	}
+	if help != "" {
+		message += "\n\n" + mutedStyle.Render("Examples and full help") + "\n" + commandStyle.Render("$ "+help)
+	}
+	return message
 }
 
 func SuccessMessage(message string) string {
