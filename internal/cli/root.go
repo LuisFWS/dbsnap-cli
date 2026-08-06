@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/LuisFWS/dbs/internal/ui"
+	"github.com/LuisFWS/dbsnap-cli/internal/ui"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
 
-// NewRootCommand creates the DBS command tree.
+// NewRootCommand creates the DBSnap CLI command tree.
 func NewRootCommand(version string) *cobra.Command {
 	return newRootCommand(version, NewRuntime(os.Stdin, os.Stdout, os.Stderr))
 }

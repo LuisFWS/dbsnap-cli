@@ -1,11 +1,11 @@
 # Configuration
 
-DBS has a private global configuration and an optional versionable project
+DBSnap CLI has a private global configuration and an optional versionable project
 configuration. Remote credentials are accepted only in the global file.
 
 ## Global file
 
-DBS uses:
+DBSnap CLI uses:
 
 1. `$XDG_CONFIG_HOME/dbs/config.yml` when `XDG_CONFIG_HOME` is set;
 2. `~/.config/dbs/config.yml` otherwise.
@@ -81,13 +81,13 @@ projects:
 
 Automatic discovery remains enabled when `bin_dirs` is configured. The listed
 directories define priority when more than one installation has the required
-major version. DBS does not modify `PATH`. Docker images may be pulled by Docker
+major version. DBSnap CLI does not modify `PATH`. Docker images may be pulled by Docker
 on first use when the required image is not available locally.
 
 Use only images you trust. A PostgreSQL container receives the database
 password through its environment and access to the snapshot directory. Restore
 mounts that directory read-only; dump operations require write access. In a
-Docker-only environment, DBS uses PostgreSQL 18 for the initial read-only server
+Docker-only environment, DBSnap CLI uses PostgreSQL 18 for the initial read-only server
 version probe, then selects the exact required major for the dump or restore.
 
 ### Project `connections`
@@ -175,7 +175,7 @@ environment variables, never their contents.
 
 ## Precedence
 
-DBS loads the global file first, selects the global project by project ID or
+DBSnap CLI loads the global file first, selects the global project by project ID or
 registered directory, and then applies project overrides.
 
 Local connection resolution follows:
@@ -188,7 +188,7 @@ Local connection resolution follows:
 
 ## Project discovery
 
-DBS walks from the current directory toward the filesystem root. It recognizes:
+DBSnap CLI walks from the current directory toward the filesystem root. It recognizes:
 
 - `.dbsync.yml`;
 - `.env`;
@@ -196,7 +196,7 @@ DBS walks from the current directory toward the filesystem root. It recognizes:
 - Prisma `prisma/schema.prisma` and `prisma.config.*`;
 - `package.json`.
 
-In a monorepo, DBS keeps the nearest framework root for `.env` and local
+In a monorepo, DBSnap CLI keeps the nearest framework root for `.env` and local
 database discovery while still finding a parent `.dbsync.yml`.
 
 ### Laravel
@@ -214,6 +214,6 @@ Autodetection reads:
 
 Autodetection reads `DATABASE_URL` from the selected project root `.env`.
 
-DBS does not execute application code. Non-standard local configuration must be
+DBSnap CLI does not execute application code. Non-standard local configuration must be
 expressed through environment-variable names in the project or global local
 mapping.

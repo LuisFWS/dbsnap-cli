@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/LuisFWS/dbs/internal/config"
-	"github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbsnap-cli/internal/config"
+	"github.com/LuisFWS/dbsnap-cli/internal/connection"
 )
 
 func ResolveLocal(context Context, override config.Local) (connection.Connection, error) {

@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"unicode"
 
-	"github.com/LuisFWS/dbs/internal/config"
-	"github.com/LuisFWS/dbs/internal/snapshot"
-	"github.com/LuisFWS/dbs/internal/ui"
+	"github.com/LuisFWS/dbsnap-cli/internal/config"
+	"github.com/LuisFWS/dbsnap-cli/internal/snapshot"
+	"github.com/LuisFWS/dbsnap-cli/internal/ui"
 )
 
 const (
@@ -56,6 +57,18 @@ func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string)
 	default:
 		return nil
 	}
+}
+
+func (runtime *Runtime) editGlobalConfig() error {
+	path, err := config.GlobalPath()
+	if err != nil {
+		return err
+	}
+	command := exec.Command("code", "--wait", path)
+	command.Stdin = runtime.In
+	command.Stdout = runtime.Out
+	command.Stderr = runtime.ErrOut
+	return runtime.RunEditor(command)
 }
 
 func (runtime *Runtime) interactiveConfigLoop() error {
@@ -250,7 +263,7 @@ func (runtime *Runtime) interactiveConnections() error {
 					return runtime.runConnectionEdit(profile, projectIDValue)
 				}, interactiveNextStepOptions{RepeatLabel: "Edit another connection", PreviousLabel: "Back to connections"})
 			case "remove":
-				runtime.announceDirectCommand("dbs", "connections", "remove", profile, "--project", projectIDValue)
+				runtime.announceConfirmedDirectCommand("dbs", "connections", "remove", profile, "--project", projectIDValue)
 				actionErr = runtime.interactiveChanged("Connection "+projectIDValue+"/"+profile+" removed", func() error {
 					return runtime.runConnectionRemove(profile, projectIDValue, false)
 				}, interactiveNextStepOptions{RepeatLabel: "Remove another connection", PreviousLabel: "Back to connections"})
@@ -291,7 +304,10 @@ func (runtime *Runtime) interactiveConfig() error {
 			}
 		}
 	}
-	choices = append(choices, ui.Choice{Label: "Show effective configuration", Value: "show"})
+	choices = append(choices,
+		ui.Choice{Label: "Show effective configuration", Value: "show"},
+		ui.Choice{Label: "Open global configuration in editor", Value: "edit-config"},
+	)
 	if !defaultPrioritized {
 		choices = append(choices, ui.Choice{Label: "Set project default connection", Value: "default-source"})
 	}
@@ -311,6 +327,8 @@ func (runtime *Runtime) interactiveConfig() error {
 		return err
 	}
 	switch action {
+	case "edit-config":
+		return runtime.editGlobalConfig()
 	case "init":
 		runtime.announceDirectCommand("dbs", "init")
 		return runtime.interactiveChanged("Current project initialized", runtime.runInit,
@@ -449,7 +467,7 @@ func (runtime *Runtime) interactivePull(ctx context.Context) error {
 		if deleteAfterRestore {
 			arguments = append(arguments, "--delete-after-restore")
 		}
-		runtime.announceDirectCommand(arguments...)
+		runtime.announceConfirmedDirectCommand(arguments...)
 		actionErr := runtime.interactiveChanged("Local database synchronized from "+projectIDValue+"/"+profile, func() error {
 			return runtime.runPull(ctx, profile, false, deleteAfterRestore)
 		}, interactiveNextStepOptions{RepeatLabel: "Synchronize again"})
@@ -550,7 +568,7 @@ func (runtime *Runtime) interactiveRestore(ctx context.Context, projectIDValue s
 			if deleteAfterRestore {
 				arguments = append(arguments, "--delete-after-restore")
 			}
-			runtime.announceDirectCommand(arguments...)
+			runtime.announceConfirmedDirectCommand(arguments...)
 			return runtime.interactiveChanged("Snapshot restored to the local database", func() error {
 				return runtime.runRestore(ctx, path, "", "", false, deleteAfterRestore)
 			}, interactiveNextStepOptions{RepeatLabel: "Restore another snapshot", PreviousLabel: "Back to snapshots"})
@@ -623,7 +641,7 @@ func (runtime *Runtime) interactiveDeleteSnapshot(projectIDValue string) error {
 	if path == interactiveBack {
 		return errInteractivePrevious
 	}
-	runtime.announceDirectCommand("dbs", "delete", path, "--project", projectIDValue)
+	runtime.announceConfirmedDirectCommand("dbs", "delete", path, "--project", projectIDValue)
 	return runtime.interactiveChanged("Snapshot moved to Trash", func() error {
 		return runtime.runDelete(path, projectIDValue, false)
 	}, interactiveNextStepOptions{RepeatLabel: "Delete another snapshot", PreviousLabel: "Back to snapshots"})
@@ -777,6 +795,10 @@ func (runtime *Runtime) announceDirectCommand(arguments ...string) {
 	runtime.directCommand = strings.Join(parts, " ")
 }
 
+func (runtime *Runtime) announceConfirmedDirectCommand(arguments ...string) {
+	runtime.announceDirectCommand(append(arguments, "--yes")...)
+}
+
 func (runtime *Runtime) interactiveChanged(message string, operation func() error, options ...interactiveNextStepOptions) error {
 	if err := operation(); err != nil {
 		runtime.finishInteractiveResult()
@@ -834,7 +856,7 @@ func (runtime *Runtime) interactiveNextStep(options ...interactiveNextStepOption
 	}
 	choices = append(choices,
 		ui.Choice{Label: "Back to main menu", Value: interactiveBack},
-		ui.Choice{Label: "Exit DBS", Value: interactiveExit},
+		ui.Choice{Label: "Exit DBSnap CLI", Value: interactiveExit},
 	)
 	selected, err := runtime.chooseWithNote("Next step", choices, note)
 	if err != nil {

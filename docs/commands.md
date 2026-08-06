@@ -19,7 +19,7 @@ When the current project is not initialized, the first action is
 5. Configure.
 6. Run diagnostics.
 
-Inside a configured directory, DBS selects that project automatically and
+Inside a configured directory, DBSnap CLI selects that project automatically and
 shows its directory, default saved connection, saved connection names, local
 database, and snapshot count in the menu header. Snapshot, connection, and
 project-default actions use this active project without opening another project
@@ -36,9 +36,12 @@ and then lists the other configured projects. A project without a directory can
 also be created there. Direct commands select a project with `--project`.
 
 Connections and configuration open nested menus. After each completed action,
-DBS offers contextual choices to repeat the action, return to its previous
+DBSnap CLI offers contextual choices to repeat the action, return to its previous
 submenu, return to the main menu, or exit. Before executing an action, it prints
 the equivalent direct command without connection URLs or passwords.
+
+The Configuration menu opens the private global configuration file in Visual
+Studio Code and waits for the editor to close.
 
 The interactive interface uses distinct visual states for context, equivalent
 commands, successful changes, informational results, and errors.
@@ -72,7 +75,7 @@ dbs pull [profile] --delete-after-restore
 ```
 
 Creates a remote snapshot and then restores it to the detected local database.
-When `profile` is omitted, DBS uses the project's `default_source`.
+When `profile` is omitted, DBSnap CLI uses the project's `default_source`.
 
 `--yes` skips only the local restore confirmation. The dump must still succeed,
 be non-empty, and be stored with valid metadata before the local database is
@@ -95,8 +98,8 @@ dbs snapshot --project <project>
 current Laravel or Prisma project. It reads the existing `.env` configuration
 and does not require duplicating the local database as a saved connection.
 
-Without `--local`, DBS creates a snapshot from a saved project connection. When
-`profile` is omitted, DBS uses that project's `default_source`. Inside a
+Without `--local`, DBSnap CLI creates a snapshot from a saved project connection. When
+`profile` is omitted, DBSnap CLI uses that project's `default_source`. Inside a
 configured directory, the project is inferred. Outside it, pass `--project`.
 
 The interactive source selector places the detected local database first and
@@ -126,7 +129,7 @@ exact stored filename, or a unique stored filename without its extension. An
 ambiguous short name is rejected.
 
 Local restore requires confirmation unless `--yes` is present. For PostgreSQL,
-DBS then closes connections to the detected local database, drops and recreates
+DBSnap CLI then closes connections to the detected local database, drops and recreates
 only that database, and restores the snapshot in a single transaction without
 `--clean`. A restore failure rolls back archive changes rather than leaving a
 partially applied restore. Stop the local application and background workers
@@ -202,7 +205,7 @@ dbs connections edit <name>
 dbs connections add <name> --project <project>
 ```
 
-DBS prompts for a supported database URL or an `op://vault/item/field`
+DBSnap CLI prompts for a supported database URL or an `op://vault/item/field`
 reference. The value is not echoed in an interactive terminal, so it does not
 need to be supplied as a command-line argument. Direct URLs are validated
 before being saved. The current project is inferred from the directory. Pass
@@ -287,16 +290,16 @@ Checks:
 - whether configured profiles can be resolved and parsed safely.
 
 The diagnostic does not connect to configured databases. During an explicitly
-requested PostgreSQL snapshot or restore, DBS performs a read-only version
+requested PostgreSQL snapshot or restore, DBSnap CLI performs a read-only version
 preflight and prints the selected host toolchain or Docker image. Restore uses
 the archive's recorded `pg_dump` major even when the local destination is
 older. A legacy snapshot without version metadata warns and uses the newest
 available client, with PostgreSQL 18 as the Docker baseline.
 
-Before a local restore, DBS creates a `local-before-restore` safety snapshot.
+Before a local restore, DBSnap CLI creates a `local-before-restore` safety snapshot.
 That snapshot uses tools matching the destination server, independently from
 the tools selected for the requested archive. If the requested restore fails
-after database recreation, DBS automatically recreates the local database from
+after database recreation, DBSnap CLI automatically recreates the local database from
 the safety snapshot. The safety snapshot is preserved for manual recovery and
 later cleanup.
 

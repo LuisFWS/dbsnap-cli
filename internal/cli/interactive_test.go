@@ -4,15 +4,16 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/LuisFWS/dbs/internal/config"
-	"github.com/LuisFWS/dbs/internal/connection"
-	"github.com/LuisFWS/dbs/internal/snapshot"
-	"github.com/LuisFWS/dbs/internal/ui"
+	"github.com/LuisFWS/dbsnap-cli/internal/config"
+	"github.com/LuisFWS/dbsnap-cli/internal/connection"
+	"github.com/LuisFWS/dbsnap-cli/internal/snapshot"
+	"github.com/LuisFWS/dbsnap-cli/internal/ui"
 	"github.com/stretchr/testify/require"
 )
 
@@ -40,6 +41,24 @@ func TestInteractiveConnectionActionPrintsEquivalentDirectCommand(t *testing.T) 
 	require.Contains(t, output.String(), "Connection app/production validated")
 	require.Contains(t, output.String(), "app/production: valid postgres profile")
 	require.NotContains(t, output.String(), "secret")
+}
+
+func TestInteractiveEditConfigOpensGlobalFileInEditor(t *testing.T) {
+	configHome := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", configHome)
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	runtime.Choose = func(title string, choices []ui.Choice) (string, error) {
+		require.Equal(t, "Configuration", title)
+		require.Contains(t, choices, ui.Choice{Label: "Open global configuration in editor", Value: "edit-config"})
+		return "edit-config", nil
+	}
+	runtime.RunEditor = func(command *exec.Cmd) error {
+		require.Equal(t, "code", filepath.Base(command.Path))
+		require.Equal(t, []string{"code", "--wait", filepath.Join(configHome, "dbs", "config.yml")}, command.Args)
+		return nil
+	}
+
+	require.NoError(t, runtime.runInteractiveAction(context.Background(), "config"))
 }
 
 func TestInteractiveConfigMigratesLegacyConnectionAndPrintsCommand(t *testing.T) {
@@ -81,12 +100,20 @@ func TestAnnounceDirectCommandQuotesArgumentsForCopying(t *testing.T) {
 	require.Equal(t, "dbs config set snapshots-dir '/tmp/My Backups'", runtime.directCommand)
 }
 
-func TestInteractiveNextStepCanExitDBS(t *testing.T) {
+func TestAnnounceConfirmedDirectCommandIncludesDecision(t *testing.T) {
+	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+
+	runtime.announceConfirmedDirectCommand("dbs", "pull", "production", "--delete-after-restore")
+
+	require.Equal(t, "dbs pull production --delete-after-restore --yes", runtime.directCommand)
+}
+
+func TestInteractiveNextStepCanExitDBSnapCLI(t *testing.T) {
 	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
 	runtime.Choose = func(title string, choices []ui.Choice) (string, error) {
 		require.Equal(t, "Next step", title)
 		require.Equal(t, "Back to main menu", choices[0].Label)
-		require.Equal(t, "Exit DBS", choices[1].Label)
+		require.Equal(t, "Exit DBSnap CLI", choices[1].Label)
 		return interactiveExit, nil
 	}
 
@@ -101,7 +128,7 @@ func TestInteractiveNextStepOffersRepeatAndPreviousActions(t *testing.T) {
 			"Delete another snapshot",
 			"Back to snapshots",
 			"Back to main menu",
-			"Exit DBS",
+			"Exit DBSnap CLI",
 		}, []string{choices[0].Label, choices[1].Label, choices[2].Label, choices[3].Label})
 		return interactiveRepeat, nil
 	}

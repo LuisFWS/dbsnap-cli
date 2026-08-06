@@ -9,11 +9,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/LuisFWS/dbs/internal/config"
-	"github.com/LuisFWS/dbs/internal/database"
-	"github.com/LuisFWS/dbs/internal/operations"
-	"github.com/LuisFWS/dbs/internal/snapshot"
-	"github.com/LuisFWS/dbs/internal/ui"
+	"github.com/LuisFWS/dbsnap-cli/internal/config"
+	"github.com/LuisFWS/dbsnap-cli/internal/database"
+	"github.com/LuisFWS/dbsnap-cli/internal/operations"
+	"github.com/LuisFWS/dbsnap-cli/internal/snapshot"
+	"github.com/LuisFWS/dbsnap-cli/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -104,7 +104,7 @@ func printSnapshotRecord(runtime *Runtime, record snapshot.Record) {
 	}
 	fmt.Fprintln(runtime.Out, ui.RenderField("Size", humanizeBytes(record.Metadata.Size)))
 	fmt.Fprintln(runtime.Out, ui.RenderField("File", abbreviateHome(record.Path)))
-	fmt.Fprintln(runtime.Out, ui.RenderCommandField("Restore", "dbs restore "+shellArgument(record.Path)))
+	fmt.Fprintln(runtime.Out, ui.RenderCommandField("Restore", "dbs restore "+shellArgument(record.Path)+" --yes"))
 }
 
 func humanizeBytes(size int64) string {
@@ -145,7 +145,7 @@ func pluralize(word string, count int) string {
 }
 
 func newConfigCommand(runtime *Runtime) *cobra.Command {
-	command := &cobra.Command{Use: "config", Short: "Inspect and update DBS configuration"}
+	command := &cobra.Command{Use: "config", Short: "Inspect and update DBSnap CLI configuration"}
 	command.AddCommand(&cobra.Command{Use: "show", Short: "Show effective configuration with secrets masked", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runConfigShow() }})
 	var projectIDValue string
@@ -203,7 +203,7 @@ func (runtime *Runtime) runConfigShow() error {
 }
 
 func newDoctorCommand(runtime *Runtime) *cobra.Command {
-	return &cobra.Command{Use: "doctor", Short: "Validate database clients and DBS configuration", Args: cobra.NoArgs,
+	return &cobra.Command{Use: "doctor", Short: "Validate database clients and DBSnap CLI configuration", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runDoctor(cmd.Context()) }}
 }
 
@@ -260,7 +260,7 @@ func (runtime *Runtime) runDoctor(ctx context.Context) error {
 		if selected, lookupErr := lookup("pg_dump"); lookupErr == nil {
 			fmt.Fprintf(runtime.Out, "PATH default pg_dump: %s\n", selected)
 		}
-		fmt.Fprintln(runtime.Out, "DBS selection: dump/archive major on host, with Docker fallback when needed")
+		fmt.Fprintln(runtime.Out, "DBSnap CLI selection: dump/archive major on host, with Docker fallback when needed")
 	}
 	if dockerPath, dockerErr := exec.LookPath("docker"); dockerErr == nil {
 		fmt.Fprintf(runtime.Out, "PostgreSQL Docker fallback: available (%s, image pattern %s)\n", dockerPath, postgresDockerImagePattern(env.effective.Global.Clients.Postgres.DockerImage))

@@ -11,13 +11,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/LuisFWS/dbs/internal/config"
-	"github.com/LuisFWS/dbs/internal/connection"
-	"github.com/LuisFWS/dbs/internal/operations"
-	"github.com/LuisFWS/dbs/internal/project"
-	"github.com/LuisFWS/dbs/internal/secrets"
-	"github.com/LuisFWS/dbs/internal/snapshot"
-	"github.com/LuisFWS/dbs/internal/ui"
+	"github.com/LuisFWS/dbsnap-cli/internal/config"
+	"github.com/LuisFWS/dbsnap-cli/internal/connection"
+	"github.com/LuisFWS/dbsnap-cli/internal/operations"
+	"github.com/LuisFWS/dbsnap-cli/internal/project"
+	"github.com/LuisFWS/dbsnap-cli/internal/secrets"
+	"github.com/LuisFWS/dbsnap-cli/internal/snapshot"
+	"github.com/LuisFWS/dbsnap-cli/internal/ui"
 	"golang.org/x/term"
 )
 
@@ -27,6 +27,7 @@ type Runtime struct {
 	ErrOut        io.Writer
 	Getwd         func() (string, error)
 	LookPath      func(string) (string, error)
+	RunEditor     func(*exec.Cmd) error
 	Choose        func(string, []ui.Choice) (string, error)
 	PromptValue   func(string) (string, error)
 	Clients       operations.ClientFactory
@@ -45,7 +46,7 @@ type environment struct {
 
 func NewRuntime(in io.Reader, out, errOut io.Writer) *Runtime {
 	return &Runtime{
-		In: in, Out: out, ErrOut: errOut, Getwd: os.Getwd, LookPath: exec.LookPath,
+		In: in, Out: out, ErrOut: errOut, Getwd: os.Getwd, LookPath: exec.LookPath, RunEditor: (*exec.Cmd).Run,
 		PromptValue: ui.Prompt,
 	}
 }

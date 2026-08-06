@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbsnap-cli/internal/connection"
 )
 
 type DockerPostgresRunner struct {

@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/LuisFWS/dbs/internal/config"
-	connectionpkg "github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbsnap-cli/internal/config"
+	connectionpkg "github.com/LuisFWS/dbsnap-cli/internal/connection"
 	"github.com/stretchr/testify/require"
 )
 

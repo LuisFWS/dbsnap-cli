@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/LuisFWS/dbs/internal/cli"
+	"github.com/LuisFWS/dbsnap-cli/internal/cli"
 )
 
 var version = "dev"

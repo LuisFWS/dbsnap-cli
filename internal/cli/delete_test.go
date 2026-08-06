@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LuisFWS/dbs/internal/config"
-	"github.com/LuisFWS/dbs/internal/connection"
-	"github.com/LuisFWS/dbs/internal/snapshot"
+	"github.com/LuisFWS/dbsnap-cli/internal/config"
+	"github.com/LuisFWS/dbsnap-cli/internal/connection"
+	"github.com/LuisFWS/dbsnap-cli/internal/snapshot"
 	"github.com/stretchr/testify/require"
 )
 
@@ -64,7 +64,7 @@ func TestListFiltersSnapshotsByProject(t *testing.T) {
 	require.Contains(t, output.String(), "Database")
 	require.Contains(t, output.String(), "app_db")
 	require.Contains(t, output.String(), "10 B")
-	require.Contains(t, output.String(), "$ dbs restore")
+	require.Contains(t, output.String(), "$ dbs restore "+shellArgument(appRecord.Path)+" --yes")
 }
 
 func TestHumanizeBytes(t *testing.T) {

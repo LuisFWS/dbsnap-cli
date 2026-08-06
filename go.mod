@@ -1,4 +1,4 @@
-module github.com/LuisFWS/dbs
+module github.com/LuisFWS/dbsnap-cli
 
 go 1.23
 

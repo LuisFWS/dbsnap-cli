@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbsnap-cli/internal/connection"
 )
 
 var postgresVersionPattern = regexp.MustCompile(`(?i)postgres(?:ql)?[^0-9]*(\d+)(?:\.(\d+))?`)

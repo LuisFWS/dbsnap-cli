@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/LuisFWS/dbs/internal/connection"
-	"github.com/LuisFWS/dbs/internal/operations"
-	"github.com/LuisFWS/dbs/internal/snapshot"
+	"github.com/LuisFWS/dbsnap-cli/internal/connection"
+	"github.com/LuisFWS/dbsnap-cli/internal/operations"
+	"github.com/LuisFWS/dbsnap-cli/internal/snapshot"
 	"github.com/spf13/cobra"
 )
 

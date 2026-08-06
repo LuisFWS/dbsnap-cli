@@ -1,11 +1,11 @@
-# DBS
+# DBSnap CLI
 
-DBS is a macOS-first CLI for safe PostgreSQL and MySQL/MariaDB snapshots and
+DBSnap CLI is a macOS-first CLI for safe PostgreSQL and MySQL/MariaDB snapshots and
 remote-to-local synchronization. It uses native database clients when
 available, with an optional Docker fallback for PostgreSQL, and ships as a
 single Go binary.
 
-DBS does not implement a backup format. It orchestrates `pg_dump`,
+DBSnap CLI does not implement a backup format. It orchestrates `pg_dump`,
 `pg_restore`, `mariadb-dump`, `mysqldump`, `mariadb`, and `mysql` using argument
 arrays instead of shell commands.
 
@@ -14,13 +14,13 @@ arrays instead of shell commands.
 - macOS on Apple Silicon or Intel.
 - Go 1.23 or newer when installing with `go install` or building from source.
 - PostgreSQL: a complete client installation containing `pg_dump`,
-  `pg_restore`, and `psql` in the same directory. DBS scans every `PATH`
+  `pg_restore`, and `psql` in the same directory. DBSnap CLI scans every `PATH`
   entry, configured directories, and common installation locations. Docker can
   provide a missing PostgreSQL client major automatically.
 - MySQL/MariaDB: `mariadb-dump` or `mysqldump`, plus `mariadb` or `mysql`.
 - Optional: 1Password CLI (`op`) when a profile uses an `op://` reference.
 
-DBS never installs host database clients or the 1Password CLI automatically.
+DBSnap CLI never installs host database clients or the 1Password CLI automatically.
 In `auto` or `docker` mode, Docker may pull the configured PostgreSQL image on
 first use. Run `dbs doctor` after installing the required tools.
 
@@ -29,7 +29,7 @@ first use. Run `dbs doctor` after installing the required tools.
 ### Go install
 
 ```bash
-go install github.com/LuisFWS/dbs/cmd/dbs@latest
+go install github.com/LuisFWS/dbsnap-cli/cmd/dbs@latest
 ```
 
 Ensure the Go binary directory is in your `PATH`:
@@ -48,8 +48,8 @@ dbs doctor
 ### Build from source
 
 ```bash
-git clone https://github.com/LuisFWS/dbs.git
-cd dbs
+git clone https://github.com/LuisFWS/dbsnap-cli.git
+cd dbsnap-cli
 go test ./...
 go build -o dbs ./cmd/dbs
 ./dbs --help
@@ -66,7 +66,7 @@ cd ~/Projects/my-app
 dbs init
 ```
 
-DBS detects Laravel from `artisan` and Prisma from `prisma/schema.prisma` or
+DBSnap CLI detects Laravel from `artisan` and Prisma from `prisma/schema.prisma` or
 `prisma.config.*`. It also supports project roots identified by `.env`,
 `composer.json`, or `package.json`.
 
@@ -147,7 +147,7 @@ Prisma uses `DATABASE_URL`:
 DATABASE_URL="postgresql://my_app:local-password@127.0.0.1:5432/my_app"
 ```
 
-DBS parses `.env` but never executes PHP, JavaScript, or TypeScript to resolve
+DBSnap CLI parses `.env` but never executes PHP, JavaScript, or TypeScript to resolve
 configuration.
 
 ### 4. Validate the setup
@@ -239,16 +239,16 @@ opens List, Create, destination-specific Restore actions, and Delete.
 Restore destinations are separate submenu actions. `Restore to current local
 database` appears only when the active project has a detected local database;
 `Restore to saved connection` appears only when that project has saved
-connections. DBS never mixes local and saved destinations in the same prompt.
+connections. DBSnap CLI never mixes local and saved destinations in the same prompt.
 
-When DBS starts inside a configured project, that project becomes active
+When DBSnap CLI starts inside a configured project, that project becomes active
 automatically. The menu header shows its directory, default saved connection,
 saved connection names, detected local database, and snapshot count. Snapshot
 and connection actions use the active project directly instead of asking for a
 project on every operation.
 
 The complete project summary is shown only on the first menu opening. After an
-action or submenu returns, DBS shows only the active project name. Main actions
+action or submenu returns, DBSnap CLI shows only the active project name. Main actions
 remain inside a bordered block so they are visually separated from command
 results and status messages.
 
@@ -278,7 +278,7 @@ changed before the main menu is shown again.
 
 Snapshot lists use a dedicated result screen with the creation time in the
 local timezone, database, driver, source, human-readable size, abbreviated file
-path, and exact restore command. After a completed interactive action, DBS can
+path, and exact restore command. After a completed interactive action, DBSnap CLI can
 repeat that action, return to its previous submenu, return to the main menu, or
 exit. Lists and restore/delete selectors always place the newest snapshot first.
 Interactive restores also ask whether to keep the snapshot or move it to the
@@ -337,7 +337,7 @@ See the complete [command reference](docs/commands.md).
 
 ## Configuration precedence
 
-For local database resolution, DBS applies:
+For local database resolution, DBSnap CLI applies:
 
 1. the explicit project `.dbsync.yml` local configuration;
 2. the matching global project configuration;
@@ -367,12 +367,12 @@ filename alone.
 
 Each snapshot has an adjacent `.meta.json` file containing non-secret metadata,
 size, source server version, dump client version and path, dump format, and
-SHA-256 checksum. DBS validates the checksum again before restore.
+SHA-256 checksum. DBSnap CLI validates the checksum again before restore.
 
 ## Safety
 
 - Remote snapshots are read-only.
-- Before PostgreSQL dump or restore, DBS reads the server version. Dumps use a
+- Before PostgreSQL dump or restore, DBSnap CLI reads the server version. Dumps use a
   client matching the source server; restores with version metadata use a
   client matching the tool that created the archive. Legacy snapshots without
   that metadata warn and use the newest available client, with PostgreSQL 18 as
@@ -380,7 +380,7 @@ SHA-256 checksum. DBS validates the checksum again before restore.
   `postgres:<major>-alpine` when Docker is available.
 - A PostgreSQL restore from a newer source into an older local server shows a
   compatibility warning but can proceed. Before replacing the local database,
-  DBS creates a safety snapshot with tools matching the local server. A failed
+  DBSnap CLI creates a safety snapshot with tools matching the local server. A failed
   restore automatically recreates the previous local database with the tools
   matching that safety snapshot.
 - Local restores require confirmation unless `--yes` is used.
@@ -396,7 +396,7 @@ SHA-256 checksum. DBS validates the checksum again before restore.
 - Docker containers receive the database password through their environment
   and access to the relevant snapshot directory. Use only trusted PostgreSQL
   images; restore mounts are read-only.
-- DBS does not intentionally print or store full URLs, passwords, tokens, or
+- DBSnap CLI does not intentionally print or store full URLs, passwords, tokens, or
   resolved 1Password values. Database-client output is shown to the user, so
   only trusted host clients and Docker images should be used.
 
@@ -405,7 +405,7 @@ Read the full [security model](docs/security.md) before using remote restore.
 ## Scope
 
 This release supports macOS, PostgreSQL, MySQL, MariaDB, Laravel, and Prisma.
-DBS creates logical snapshots; it does not replace physical backups, WAL/PITR,
+DBSnap CLI creates logical snapshots; it does not replace physical backups, WAL/PITR,
 server retention, or managed backup services.
 
 ## Development

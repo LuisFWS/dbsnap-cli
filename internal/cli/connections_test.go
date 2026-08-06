@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LuisFWS/dbs/internal/config"
+	"github.com/LuisFWS/dbsnap-cli/internal/config"
 	"github.com/stretchr/testify/require"
 )
 

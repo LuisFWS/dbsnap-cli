@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbsnap-cli/internal/connection"
 )
 
 type PostgresClient struct {

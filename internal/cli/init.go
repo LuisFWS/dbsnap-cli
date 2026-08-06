@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LuisFWS/dbs/internal/config"
+	"github.com/LuisFWS/dbsnap-cli/internal/config"
 	"github.com/spf13/cobra"
 )
 

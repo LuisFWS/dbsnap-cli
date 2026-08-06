@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/LuisFWS/dbs/internal/connection"
-	"github.com/LuisFWS/dbs/internal/database"
-	"github.com/LuisFWS/dbs/internal/snapshot"
+	"github.com/LuisFWS/dbsnap-cli/internal/connection"
+	"github.com/LuisFWS/dbsnap-cli/internal/database"
+	"github.com/LuisFWS/dbsnap-cli/internal/snapshot"
 )
 
 type ClientFactory func(connection.Driver) (database.Client, error)

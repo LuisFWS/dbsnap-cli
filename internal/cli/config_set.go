@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LuisFWS/dbs/internal/config"
+	"github.com/LuisFWS/dbsnap-cli/internal/config"
 )
 
 func (runtime *Runtime) runConfigSet(key, value, requestedProject string) error {

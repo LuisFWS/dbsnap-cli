@@ -11,7 +11,7 @@
   are read-only; dump operations require write access. A custom image can read
   those values while it runs.
 - Restoring a newer PostgreSQL snapshot into an older local server displays a
-  compatibility warning. DBS first snapshots the current local database with
+  compatibility warning. DBSnap CLI first snapshots the current local database with
   tools matching that local server and automatically restores it with the same
   toolchain if the requested restore fails.
 - Local restores require confirmation unless `--yes` is supplied.
@@ -33,10 +33,10 @@
   of permanently removing them.
 - Database clients are invoked with executable and argument arrays, never a
   shell command string.
-- Passwords are passed only through the child process environment. DBS does not
+- Passwords are passed only through the child process environment. DBSnap CLI does not
   place them in command arguments, but a selected database client or Docker
   image necessarily receives them.
-- DBS does not intentionally write connection URLs, passwords, tokens, or
+- DBSnap CLI does not intentionally write connection URLs, passwords, tokens, or
   resolved 1Password values to its output or snapshot metadata. Output produced
   by the selected database client is forwarded to the terminal; a malicious or
   misconfigured client or image can disclose data it receives.
@@ -45,7 +45,7 @@
 - `.dbsync.yml` is strictly validated because it is intended for version
   control. Remote credentials belong only in the global configuration.
 
-DBS orchestrates logical dumps. It is not a replacement for physical backups,
+DBSnap CLI orchestrates logical dumps. It is not a replacement for physical backups,
 WAL/PITR, server retention, or managed backup services.
 
 Stop the local application and background workers before a local restore so
@@ -57,4 +57,4 @@ with `dbs connections list`, validate it with
 `dbs connections test <profile>`,
 inspect the displayed restore plan, and confirm that the snapshot is from the
 intended source. Keep server-side backups and recovery procedures in place even
-when using DBS successfully.
+when using DBSnap CLI successfully.

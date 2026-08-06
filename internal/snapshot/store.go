@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/LuisFWS/dbs/internal/connection"
+	"github.com/LuisFWS/dbsnap-cli/internal/connection"
 )
 
 type Store struct {

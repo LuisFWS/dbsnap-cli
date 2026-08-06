@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/LuisFWS/dbs/internal/snapshot"
+	"github.com/LuisFWS/dbsnap-cli/internal/snapshot"
 	"github.com/spf13/cobra"
 )
 
@@ -72,7 +72,7 @@ func moveSnapshotToTrash(record snapshot.Record) (string, error) {
 	}
 	trashDirectory := filepath.Join(home, ".Trash", "dbs")
 	if err := os.MkdirAll(trashDirectory, 0o700); err != nil {
-		return "", errors.New("could not create the DBS Trash directory")
+		return "", errors.New("could not create the DBSnap CLI Trash directory")
 	}
 	destination, err := availableTrashPath(trashDirectory, filepath.Base(record.Path))
 	if err != nil {

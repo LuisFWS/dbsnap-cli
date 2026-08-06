@@ -34,7 +34,7 @@ var (
 )
 
 func RenderTitle() string {
-	return titleStyle.Render("DBS") + subtitleStyle.Render("  database snapshots and safe synchronization")
+	return titleStyle.Render("DBSnap CLI") + subtitleStyle.Render("  database snapshots and safe synchronization")
 }
 
 func RenderSummary(summary string) string {
