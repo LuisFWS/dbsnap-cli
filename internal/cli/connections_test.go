@@ -37,7 +37,7 @@ func TestConnectionAddScopesToCurrentProjectAndSetsFirstAsDefault(t *testing.T) 
 	runtime.Getwd = func() (string, error) { return root, nil }
 	require.NoError(t, runtime.runInit())
 
-	require.NoError(t, runtime.runConnectionAdd("production", ""))
+	require.NoError(t, runtime.runConnectionAddScoped("production", "", connectionScopeGlobalProject))
 
 	path, err := config.GlobalPath()
 	require.NoError(t, err)
@@ -97,7 +97,7 @@ func TestConnectionAddSupportsProjectWithoutDirectory(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	runtime := NewRuntime(strings.NewReader("postgresql://user:secret@host/app\n"), &bytes.Buffer{}, &bytes.Buffer{})
 
-	require.NoError(t, runtime.runConnectionAdd("production", "logical-project"))
+	require.NoError(t, runtime.runConnectionAddScoped("production", "logical-project", connectionScopeGlobalProject))
 
 	path, err := config.GlobalPath()
 	require.NoError(t, err)
@@ -378,7 +378,7 @@ func TestConnectionRemoveWithYesDeletesOnlyProjectProfileAndClearsDefault(t *tes
 	runtime := NewRuntime(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
 	runtime.Getwd = func() (string, error) { return root, nil }
 
-	require.NoError(t, runtime.runConnectionRemove("production", "", true))
+	require.NoError(t, runtime.runConnectionRemoveScoped("production", "", connectionScopeGlobalProject, true))
 
 	effective, err := config.Load(path, "")
 	require.NoError(t, err)

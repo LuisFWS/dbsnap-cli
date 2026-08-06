@@ -172,10 +172,6 @@ func printConnectionRow(writer *tabwriter.Writer, projectIDValue, name, source s
 	fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", projectIDValue, name, source, resolved.Driver, host, resolved.Database, defaultValue)
 }
 
-func (runtime *Runtime) runConnectionAdd(name, requestedProject string) error {
-	return runtime.runConnectionAddScoped(name, requestedProject, connectionScopeGlobalProject)
-}
-
 func (runtime *Runtime) runConnectionAddScoped(name, requestedProject, scope string) error {
 	if err := validateConnectionName(name); err != nil {
 		return err
@@ -222,10 +218,6 @@ func (runtime *Runtime) runConnectionAddScoped(name, requestedProject, scope str
 	return nil
 }
 
-func (runtime *Runtime) runConnectionEdit(name, requestedProject string) error {
-	return runtime.runConnectionEditScoped(name, requestedProject, connectionScopeGlobalProject)
-}
-
 func (runtime *Runtime) runConnectionEditScoped(name, requestedProject, scope string) error {
 	if err := validateConnectionName(name); err != nil {
 		return err
@@ -259,10 +251,6 @@ func (runtime *Runtime) runConnectionEditScoped(name, requestedProject, scope st
 	}
 	fmt.Fprintf(runtime.Out, "Connection profile %s/%s updated in %s\n", projectIDValue, name, connectionScopeLabel(scope))
 	return nil
-}
-
-func (runtime *Runtime) runConnectionRemove(name, requestedProject string, assumeYes bool) error {
-	return runtime.runConnectionRemoveScoped(name, requestedProject, connectionScopeGlobalProject, assumeYes)
 }
 
 func (runtime *Runtime) runConnectionRemoveScoped(name, requestedProject, scope string, assumeYes bool) error {

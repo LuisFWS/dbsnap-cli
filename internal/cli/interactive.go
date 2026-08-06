@@ -394,7 +394,7 @@ func (runtime *Runtime) interactiveConfig() error {
 		}
 		runtime.announceDirectCommand("dbs", "connections", "add", name, "--project", env.effective.ProjectID)
 		return runtime.interactiveChanged("Connection "+env.effective.ProjectID+"/"+name+" saved", func() error {
-			return runtime.runConnectionAdd(name, env.effective.ProjectID)
+			return runtime.runConnectionAddScoped(name, env.effective.ProjectID, connectionScopeGlobalProject)
 		}, interactiveNextStepOptions{PreviousLabel: "Back to configuration"})
 	case "show":
 		runtime.announceDirectCommand("dbs", "config", "show")

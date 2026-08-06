@@ -77,56 +77,9 @@ func (runtime *Runtime) runAddCommand(name, shellCommand, scope string) error {
 	if shellCommand == "" {
 		return errors.New("command cannot be empty")
 	}
-	var commands map[string]string
-	var save func() error
-	switch scope {
-	case commandScopeProject:
-		env, err := runtime.load(true)
-		if err != nil {
-			return err
-		}
-		projectFile := env.effective.Project
-		if projectFile.Project == "" {
-			projectFile.Project = env.effective.ProjectID
-		}
-		if projectFile.Commands == nil {
-			projectFile.Commands = make(map[string]string)
-		}
-		commands = projectFile.Commands
-		save = func() error { return config.WriteProject(env.context.ProjectFile, projectFile) }
-	case commandScopeGlobalProject:
-		env, err := runtime.load(true)
-		if err != nil {
-			return err
-		}
-		global := env.effective.Global
-		projectEntry, exists := global.Projects[env.effective.ProjectID]
-		if !exists {
-			return errors.New("initialize the current project before adding a command to its global configuration")
-		}
-		if projectEntry.Commands == nil {
-			projectEntry.Commands = make(map[string]string)
-		}
-		commands = projectEntry.Commands
-		projectEntry.Commands = commands
-		global.Projects[env.effective.ProjectID] = projectEntry
-		path, err := config.GlobalPath()
-		if err != nil {
-			return err
-		}
-		save = func() error { return config.WriteGlobal(path, global) }
-	case commandScopeGlobal:
-		global, path, err := runtime.loadGlobalConfig()
-		if err != nil {
-			return err
-		}
-		if global.Commands == nil {
-			global.Commands = make(map[string]string)
-		}
-		commands = global.Commands
-		save = func() error { return config.WriteGlobal(path, global) }
-	default:
-		return errors.New("command scope must be project, project-global, or global")
+	commands, save, err := runtime.commandScopeStorage(scope)
+	if err != nil {
+		return err
 	}
 	if _, exists := commands[name]; exists {
 		return fmt.Errorf("command %q already exists", name)
@@ -140,46 +93,9 @@ func (runtime *Runtime) runAddCommand(name, shellCommand, scope string) error {
 }
 
 func (runtime *Runtime) runRemoveCommand(name, scope string, assumeYes bool) error {
-	var commands map[string]string
-	var save func() error
-	switch scope {
-	case commandScopeProject:
-		env, err := runtime.load(true)
-		if err != nil {
-			return err
-		}
-		projectFile := env.effective.Project
-		commands = projectFile.Commands
-		save = func() error { return config.WriteProject(env.context.ProjectFile, projectFile) }
-	case commandScopeGlobalProject:
-		env, err := runtime.load(true)
-		if err != nil {
-			return err
-		}
-		global := env.effective.Global
-		projectEntry, exists := global.Projects[env.effective.ProjectID]
-		if !exists {
-			return fmt.Errorf("project %q was not found in global configuration", env.effective.ProjectID)
-		}
-		commands = projectEntry.Commands
-		save = func() error {
-			projectEntry.Commands = commands
-			global.Projects[env.effective.ProjectID] = projectEntry
-			path, err := config.GlobalPath()
-			if err != nil {
-				return err
-			}
-			return config.WriteGlobal(path, global)
-		}
-	case commandScopeGlobal:
-		global, path, err := runtime.loadGlobalConfig()
-		if err != nil {
-			return err
-		}
-		commands = global.Commands
-		save = func() error { return config.WriteGlobal(path, global) }
-	default:
-		return errors.New("command scope must be project, project-global, or global")
+	commands, save, err := runtime.commandScopeStorage(scope)
+	if err != nil {
+		return err
 	}
 	if _, exists := commands[name]; !exists {
 		return fmt.Errorf("command %q was not found", name)
@@ -199,6 +115,58 @@ func (runtime *Runtime) runRemoveCommand(name, scope string, assumeYes bool) err
 	}
 	fmt.Fprintf(runtime.Out, "Command removed from %s: %s\n", commandScopeLabel(scope), name)
 	return nil
+}
+
+func (runtime *Runtime) commandScopeStorage(scope string) (map[string]string, func() error, error) {
+	switch scope {
+	case commandScopeProject:
+		env, err := runtime.load(true)
+		if err != nil {
+			return nil, nil, err
+		}
+		projectFile := env.effective.Project
+		if projectFile.Project == "" {
+			projectFile.Project = env.effective.ProjectID
+		}
+		if projectFile.Commands == nil {
+			projectFile.Commands = make(map[string]string)
+		}
+		return projectFile.Commands, func() error {
+			return config.WriteProject(env.context.ProjectFile, projectFile)
+		}, nil
+	case commandScopeGlobalProject:
+		env, err := runtime.load(true)
+		if err != nil {
+			return nil, nil, err
+		}
+		global := env.effective.Global
+		projectEntry, exists := global.Projects[env.effective.ProjectID]
+		if !exists {
+			return nil, nil, fmt.Errorf("project %q was not found in global configuration", env.effective.ProjectID)
+		}
+		if projectEntry.Commands == nil {
+			projectEntry.Commands = make(map[string]string)
+		}
+		global.Projects[env.effective.ProjectID] = projectEntry
+		path, err := config.GlobalPath()
+		if err != nil {
+			return nil, nil, err
+		}
+		return projectEntry.Commands, func() error {
+			return config.WriteGlobal(path, global)
+		}, nil
+	case commandScopeGlobal:
+		global, path, err := runtime.loadGlobalConfig()
+		if err != nil {
+			return nil, nil, err
+		}
+		if global.Commands == nil {
+			global.Commands = make(map[string]string)
+		}
+		return global.Commands, func() error { return config.WriteGlobal(path, global) }, nil
+	default:
+		return nil, nil, errors.New("command scope must be project, project-global, or global")
+	}
 }
 
 func (runtime *Runtime) runProjectCommand(ctx context.Context, name string, assumeYes bool) error {
