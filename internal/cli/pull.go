@@ -56,6 +56,11 @@ func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, 
 		return err
 	}
 	runtime.printPlan("Plan: remote snapshot followed by local safety backup, database recreation, and restore", &source, &local, "")
+	ctx, source, closeTunnel, err := runtime.openTunnel(ctx, source)
+	if err != nil {
+		return err
+	}
+	defer closeTunnel()
 	engine := runtime.engine(env, profile)
 	var safetyBackup snapshot.Record
 	if onSafetyBackup != nil || deleteLocalBackupAfterRestore {
@@ -92,7 +97,7 @@ func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, 
 	} else {
 		engine.Metadata.ClientVersion = database.DumpClientVersion(ctx, source.Driver)
 	}
-	record, err := engine.Pull(ctx, source, local, runtime.policy(assumeYes))
+	record, err := engine.Pull(ctx, source, local, runtime.policy(ctx, assumeYes))
 	if err != nil {
 		return err
 	}

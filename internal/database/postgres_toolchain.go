@@ -114,6 +114,10 @@ func SelectPostgresToolchain(toolchains []PostgresToolchain, serverMajor int) (P
 }
 
 func QueryPostgresServerVersion(ctx context.Context, value connection.Connection, toolchains []PostgresToolchain) (PostgresServerVersion, error) {
+	environment, err := postgresEnvironment(value)
+	if err != nil {
+		return PostgresServerVersion{}, err
+	}
 	if len(toolchains) == 0 {
 		return PostgresServerVersion{}, errors.New("cannot inspect PostgreSQL server version without psql")
 	}
@@ -122,7 +126,7 @@ func QueryPostgresServerVersion(ctx context.Context, value connection.Connection
 	args = appendConnectionArgs(args, value)
 	args = append(args, "--dbname="+value.Database, "--command=SHOW server_version_num")
 	command := exec.CommandContext(ctx, toolchain.Psql, args...)
-	command.Env = mergeEnvironment(os.Environ(), passwordEnv("PGPASSWORD", value.Password))
+	command.Env = mergeEnvironment(os.Environ(), environment)
 	output, err := command.CombinedOutput()
 	if err != nil {
 		detail := strings.TrimSpace(string(output))

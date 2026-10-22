@@ -4,6 +4,7 @@ import (
 	"errors"
 	"regexp"
 
+	"github.com/LuisFWS/dbsnap-cli/internal/connection"
 	"gopkg.in/yaml.v3"
 )
 
@@ -17,7 +18,8 @@ func ValidateCommandName(name string) error {
 }
 
 type ConnectionProfile struct {
-	URL string `yaml:"url"`
+	URL string                `yaml:"url"`
+	SSH *connection.SSHConfig `yaml:"ssh,omitempty"`
 }
 
 type Local struct {
@@ -77,6 +79,28 @@ type Clients struct {
 	Postgres DatabaseClients `yaml:"postgres,omitempty"`
 }
 
+type Apps struct {
+	Config   string `yaml:"config,omitempty"`
+	Database string `yaml:"database,omitempty"`
+}
+
+func (apps Apps) MarshalYAML() (interface{}, error) {
+	type plainApps Apps
+	var node yaml.Node
+	if err := node.Encode(plainApps(apps)); err != nil {
+		return nil, err
+	}
+	for index := 0; index < len(node.Content); index += 2 {
+		switch node.Content[index].Value {
+		case "config":
+			node.Content[index].HeadComment = "Opções: vscode, cursor, zed. Padrão: vscode."
+		case "database":
+			node.Content[index].HeadComment = "Opções: dbx (único suportado atualmente). Padrão: dbx."
+		}
+	}
+	return &node, nil
+}
+
 type Global struct {
 	Storage struct {
 		SnapshotsDir string `yaml:"snapshots_dir"`
@@ -85,6 +109,7 @@ type Global struct {
 	Projects          map[string]Project           `yaml:"projects,omitempty"`
 	Clients           Clients                      `yaml:"clients,omitempty"`
 	Commands          map[string]string            `yaml:"commands,omitempty"`
+	Apps              Apps                         `yaml:"apps,omitempty"`
 }
 
 type ProjectFile struct {

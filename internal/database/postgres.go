@@ -20,14 +20,21 @@ func (client PostgresClient) Dump(ctx context.Context, source connection.Connect
 	if source.Driver != connection.DriverPostgres {
 		return errors.New("PostgreSQL client received an incompatible connection")
 	}
-	return client.Runner.Run(ctx, client.command(client.PgDump, "pg_dump"), PostgresDumpArgs(source, file), passwordEnv("PGPASSWORD", source.Password), nil)
+	environment, err := postgresEnvironment(source)
+	if err != nil {
+		return err
+	}
+	return client.Runner.Run(ctx, client.command(client.PgDump, "pg_dump"), PostgresDumpArgs(source, file), environment, nil)
 }
 
 func (client PostgresClient) Restore(ctx context.Context, destination connection.Connection, file string, options RestoreOptions) error {
 	if destination.Driver != connection.DriverPostgres {
 		return errors.New("PostgreSQL client received an incompatible connection")
 	}
-	environment := passwordEnv("PGPASSWORD", destination.Password)
+	environment, err := postgresEnvironment(destination)
+	if err != nil {
+		return err
+	}
 	if options.RecreateDatabase {
 		if err := client.Runner.Run(ctx, client.command(client.Psql, "psql"), PostgresResetArgs(destination), environment, nil); err != nil {
 			return fmt.Errorf("could not recreate local PostgreSQL database %q: %w", destination.Database, err)
@@ -85,7 +92,11 @@ func postgresIdentifier(value string) string {
 }
 
 func appendConnectionArgs(args []string, value connection.Connection) []string {
-	args = append(args, "--host="+value.Host)
+	host := value.Host
+	if value.OriginalHost != "" {
+		host = value.OriginalHost
+	}
+	args = append(args, "--host="+host)
 	if value.Port != "" {
 		args = append(args, "--port="+value.Port)
 	}

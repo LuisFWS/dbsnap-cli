@@ -10,7 +10,6 @@ import (
 
 	"github.com/LuisFWS/dbsnap-cli/internal/config"
 	"github.com/LuisFWS/dbsnap-cli/internal/connection"
-	"github.com/LuisFWS/dbsnap-cli/internal/secrets"
 	"github.com/spf13/cobra"
 )
 
@@ -32,7 +31,12 @@ func newConnectionsCommand(runtime *Runtime) *cobra.Command {
   dbs connections add staging --scope project
   dbs connections test production`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runConnections(projectIDValue) },
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if runtime.hasInteractiveInput() && !cmd.Flags().Changed("project") {
+				return runtime.interactiveConnections()
+			}
+			return runtime.runConnections(projectIDValue)
+		},
 	}
 	command.PersistentFlags().StringVar(&projectIDValue, "project", "", "project ID (inferred from the current directory when possible)")
 	command.AddCommand(&cobra.Command{
@@ -40,22 +44,26 @@ func newConnectionsCommand(runtime *Runtime) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runConnections(projectIDValue) },
 	})
 	var addScope string
+	var addSSH connectionSSHOptions
 	add := &cobra.Command{
-		Use: "add <name>", Short: "Add a connection profile to a project", Example: "  dbs connections add production\n  dbs connections add staging --scope project", Args: cobra.ExactArgs(1),
+		Use: "add <name>", Short: "Add a connection profile to a project", Example: "  dbs connections add production\n  dbs connections add staging --scope project\n  dbs connections add production --ssh-host bastion --ssh-user deploy", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runtime.runConnectionAddScoped(args[0], projectIDValue, addScope)
+			return runtime.runConnectionAddScoped(args[0], projectIDValue, addScope, addSSH)
 		},
 	}
 	add.Flags().StringVar(&addScope, "scope", connectionScopeGlobalProject, "storage scope: project or project-global")
+	addSSHFlags(add, &addSSH, false)
 	command.AddCommand(add)
 	var editScope string
+	var editSSH connectionSSHOptions
 	edit := &cobra.Command{
-		Use: "edit <name>", Short: "Replace a project connection profile value", Example: "  dbs connections edit production\n  dbs connections edit staging --scope project", Args: cobra.ExactArgs(1),
+		Use: "edit <name>", Short: "Replace a project connection profile value", Example: "  dbs connections edit production\n  dbs connections edit staging --scope project\n  dbs connections edit production --ssh-host my-ssh-alias\n  dbs connections edit production --no-ssh", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runtime.runConnectionEditScoped(args[0], projectIDValue, editScope)
+			return runtime.runConnectionEditScoped(args[0], projectIDValue, editScope, editSSH)
 		},
 	}
 	edit.Flags().StringVar(&editScope, "scope", connectionScopeGlobalProject, "storage scope: project or project-global")
+	addSSHFlags(edit, &editSSH, true)
 	command.AddCommand(edit)
 	var assumeYes bool
 	var removeScope string
@@ -122,7 +130,7 @@ func (runtime *Runtime) runConnections(projectFilter string) error {
 				source = connectionScopeLabel(origin)
 			}
 			if rows == 0 {
-				fmt.Fprintln(writer, "PROJECT\tCONNECTION\tSOURCE\tDRIVER\tHOST\tDATABASE\tDEFAULT")
+				fmt.Fprintln(writer, "PROJECT\tCONNECTION\tSOURCE\tDRIVER\tHOST\tDATABASE\tDEFAULT\tTRANSPORT")
 			}
 			printConnectionRow(writer, projectIDValue, name, source, env.effective.Connections[name], name == projectEntry.DefaultSource)
 			rows++
@@ -131,7 +139,7 @@ func (runtime *Runtime) runConnections(projectFilter string) error {
 	if projectFilter == "" {
 		for _, name := range sortedProfileNames(global.LegacyConnections) {
 			if rows == 0 {
-				fmt.Fprintln(writer, "PROJECT\tCONNECTION\tSOURCE\tDRIVER\tHOST\tDATABASE\tDEFAULT")
+				fmt.Fprintln(writer, "PROJECT\tCONNECTION\tSOURCE\tDRIVER\tHOST\tDATABASE\tDEFAULT\tTRANSPORT")
 			}
 			printConnectionRow(writer, "(unassigned)", name, "legacy global", global.LegacyConnections[name], false)
 			rows++
@@ -156,23 +164,27 @@ func printConnectionRow(writer *tabwriter.Writer, projectIDValue, name, source s
 	if isDefault {
 		defaultValue = "yes"
 	}
+	transport := "direct"
+	if profile.SSH != nil {
+		transport = "ssh"
+	}
 	if strings.HasPrefix(value, "op://") {
-		fmt.Fprintf(writer, "%s\t%s\t%s\t1Password\t-\t-\t%s\n", projectIDValue, name, source, defaultValue)
+		fmt.Fprintf(writer, "%s\t%s\t%s\t1Password\t-\t-\t%s\t%s\n", projectIDValue, name, source, defaultValue, transport)
 		return
 	}
 	resolved, err := connection.Parse(value)
 	if err != nil {
-		fmt.Fprintf(writer, "%s\t%s\t%s\tinvalid\t-\t-\t%s\n", projectIDValue, name, source, defaultValue)
+		fmt.Fprintf(writer, "%s\t%s\t%s\tinvalid\t-\t-\t%s\t%s\n", projectIDValue, name, source, defaultValue, transport)
 		return
 	}
 	host := resolved.MaskedHost()
 	if resolved.Port != "" {
 		host += ":" + resolved.Port
 	}
-	fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", projectIDValue, name, source, resolved.Driver, host, resolved.Database, defaultValue)
+	fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", projectIDValue, name, source, resolved.Driver, host, resolved.Database, defaultValue, transport)
 }
 
-func (runtime *Runtime) runConnectionAddScoped(name, requestedProject, scope string) error {
+func (runtime *Runtime) runConnectionAddScoped(name, requestedProject, scope string, sshOptions ...connectionSSHOptions) error {
 	if err := validateConnectionName(name); err != nil {
 		return err
 	}
@@ -186,6 +198,13 @@ func (runtime *Runtime) runConnectionAddScoped(name, requestedProject, scope str
 	}
 	if _, exists := connections[name]; exists {
 		return fmt.Errorf("connection profile %q already exists in project %q; use connections edit", name, projectIDValue)
+	}
+	profile := config.ConnectionProfile{}
+	if len(sshOptions) > 0 {
+		profile, err = applyConnectionSSH(profile, sshOptions[0])
+		if err != nil {
+			return err
+		}
 	}
 	runtime.printProjectConnectionWarning(scope)
 	prompt := "Connection URL or op:// reference"
@@ -202,7 +221,8 @@ func (runtime *Runtime) runConnectionAddScoped(name, requestedProject, scope str
 	if connections == nil {
 		connections = make(map[string]config.ConnectionProfile)
 	}
-	connections[name] = config.ConnectionProfile{URL: value}
+	profile.URL = value
+	connections[name] = profile
 	becameDefault := defaultSource == ""
 	if becameDefault {
 		defaultSource = name
@@ -218,7 +238,7 @@ func (runtime *Runtime) runConnectionAddScoped(name, requestedProject, scope str
 	return nil
 }
 
-func (runtime *Runtime) runConnectionEditScoped(name, requestedProject, scope string) error {
+func (runtime *Runtime) runConnectionEditScoped(name, requestedProject, scope string, sshOptions ...connectionSSHOptions) error {
 	if err := validateConnectionName(name); err != nil {
 		return err
 	}
@@ -233,19 +253,30 @@ func (runtime *Runtime) runConnectionEditScoped(name, requestedProject, scope st
 	if _, exists := connections[name]; !exists {
 		return fmt.Errorf("connection profile %q was not found in project %q", name, projectIDValue)
 	}
+	profile := connections[name]
+	if len(sshOptions) > 0 {
+		profile, err = applyConnectionSSH(profile, sshOptions[0])
+		if err != nil {
+			return err
+		}
+	}
 	runtime.printProjectConnectionWarning(scope)
-	prompt := "New connection URL or op:// reference"
+	prompt := "New connection URL or op:// reference (empty: keep current)"
 	if scope == connectionScopeProject {
-		prompt = "New 1Password op:// reference"
+		prompt = "New 1Password op:// reference (empty: keep current)"
 	}
 	value, err := runtime.promptSensitive(prompt)
 	if err != nil {
 		return err
 	}
+	if value == "" {
+		value = profile.URL
+	}
 	if err := validateStoredConnection(value); err != nil {
 		return err
 	}
-	connections[name] = config.ConnectionProfile{URL: value}
+	profile.URL = value
+	connections[name] = profile
 	if err := save(connections, defaultSource); err != nil {
 		return err
 	}
@@ -309,19 +340,14 @@ func (runtime *Runtime) runConnectionTest(name, requestedProject string) error {
 	if err != nil {
 		return err
 	}
-	profile, exists := env.effective.Connections[name]
-	if !exists {
-		return fmt.Errorf("connection profile %q was not found in project %q", name, projectIDValue)
-	}
-	value, err := (secrets.Resolver{}).Resolve(profile.URL)
-	if err != nil {
-		return err
-	}
-	resolved, err := connection.Parse(value)
+	resolved, err := runtime.resolveProfile(env.effective, name)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(runtime.Out, "%s/%s: valid %s profile for %s/%s (database connectivity was not attempted)\n", projectIDValue, name, resolved.Driver, resolved.MaskedHost(), resolved.Database)
+	if resolved.SSH != nil {
+		fmt.Fprintln(runtime.Out, "SSH tunnel configured (SSH connectivity was not attempted)")
+	}
 	return nil
 }
 

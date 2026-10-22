@@ -129,6 +129,20 @@ projects:
 Percent-encode reserved characters in usernames and passwords. Prefer
 1Password references for remote credentials.
 
+When a database is reachable only through SSH, add the SSH server or an alias
+from `~/.ssh/config`:
+
+```bash
+dbs connections add production --ssh-host my-ssh-alias
+# Or specify the login and identity explicitly:
+dbs connections add staging --ssh-host bastion.example.com --ssh-user deploy --ssh-key ~/.ssh/id_ed25519
+```
+
+Enter the database URL using its host and port as seen from the SSH server
+(for example, `127.0.0.1:5432` for PostgreSQL on that server). OpenSSH uses your
+key or agent, including 1Password. Snapshot, pull, and remote restore manage
+the tunnel automatically. See [SSH configuration](docs/configuration.md#ssh-tunnels).
+
 ### 3. Configure the local database
 
 Laravel uses the standard variables from the selected root `.env`:

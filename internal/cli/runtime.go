@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -33,6 +34,7 @@ type Runtime struct {
 	Choose             func(string, []ui.Choice) (string, error)
 	PromptValue        func(string) (string, error)
 	Clients            operations.ClientFactory
+	OpenTunnel         func(context.Context, connection.Connection) (connection.Connection, func(), error)
 	activeProject      string
 	reader             *bufio.Reader
 	resultOutput       io.Writer
@@ -54,6 +56,14 @@ func NewRuntime(in io.Reader, out, errOut io.Writer) *Runtime {
 		RunEditor: (*exec.Cmd).Run, RunOpen: (*exec.Cmd).Run, RunProjectCommand: (*exec.Cmd).Run,
 		PromptValue: ui.Prompt,
 	}
+}
+
+func (runtime *Runtime) hasInteractiveInput() bool {
+	if runtime.Choose != nil {
+		return true
+	}
+	input, ok := runtime.In.(*os.File)
+	return ok && term.IsTerminal(int(input.Fd()))
 }
 
 func (runtime *Runtime) load(requireProject bool) (environment, error) {
@@ -141,7 +151,17 @@ func (runtime *Runtime) resolveProfile(effective config.Effective, name string) 
 	if err != nil {
 		return connection.Connection{}, err
 	}
-	return connection.Parse(value)
+	resolved, err := connection.Parse(value)
+	if err != nil {
+		return connection.Connection{}, err
+	}
+	resolved.SSH = profile.SSH
+	if resolved.SSH != nil {
+		if _, err := resolved.ForwardAddress(); err != nil {
+			return connection.Connection{}, err
+		}
+	}
+	return resolved, nil
 }
 
 func (runtime *Runtime) resolveLocal(env environment) (connection.Connection, error) {
@@ -172,15 +192,46 @@ func (runtime *Runtime) engine(env environment, profile string) operations.Engin
 	}
 }
 
-func (runtime *Runtime) policy(assumeYes bool) operations.Policy {
-	return operations.Policy{AssumeYes: assumeYes, Confirm: runtime.confirm, PromptText: runtime.prompt}
+func (runtime *Runtime) policy(ctx context.Context, assumeYes bool) operations.Policy {
+	return operations.Policy{
+		AssumeYes: assumeYes,
+		Confirm: func(message string) (bool, error) {
+			return runtime.confirmContext(ctx, message)
+		},
+		PromptText: func(message string) (string, error) { return runtime.promptContext(ctx, message) },
+	}
+}
+
+func (runtime *Runtime) promptContext(ctx context.Context, message string) (string, error) {
+	if ctx.Done() == nil {
+		return runtime.prompt(message)
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	type result struct {
+		value string
+		err   error
+	}
+	finished := make(chan result, 1)
+	go func() { value, err := runtime.prompt(message); finished <- result{value, err} }()
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case read := <-finished:
+		return read.value, read.err
+	}
 }
 
 func (runtime *Runtime) confirm(message string) (bool, error) {
+	return runtime.confirmContext(context.Background(), message)
+}
+
+func (runtime *Runtime) confirmContext(ctx context.Context, message string) (bool, error) {
 	if runtime.resultWriter != nil {
 		fmt.Fprintf(runtime.Out, "\n%s\n", ui.RenderSectionTitle("Confirmation"))
 	}
-	value, err := runtime.prompt(message + " [y/N]")
+	value, err := runtime.promptContext(ctx, message+" [y/N]")
 	if err != nil {
 		return false, err
 	}

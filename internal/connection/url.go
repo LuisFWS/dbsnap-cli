@@ -17,10 +17,11 @@ func Parse(raw string) (Connection, error) {
 		return Connection{}, errors.New("connection URL must include a supported driver, host, and database")
 	}
 	connection := Connection{
-		Driver:   driver,
-		Host:     parsed.Hostname(),
-		Port:     parsed.Port(),
-		Database: strings.Trim(parsed.Path, "/"),
+		Driver:    driver,
+		Host:      parsed.Hostname(),
+		Port:      parsed.Port(),
+		Database:  strings.Trim(parsed.Path, "/"),
+		URLParams: parsed.RawQuery,
 	}
 	if parsed.User != nil {
 		connection.Username = parsed.User.Username()

@@ -78,13 +78,16 @@ func InspectDockerPostgresToolchain(ctx context.Context, dockerCommand, image st
 }
 
 func QueryPostgresServerVersionDocker(ctx context.Context, value connection.Connection, dockerCommand, image string) (PostgresServerVersion, error) {
+	environment, err := postgresEnvironment(value)
+	if err != nil {
+		return PostgresServerVersion{}, err
+	}
 	if dockerCommand == "" {
 		dockerCommand = "docker"
 	}
 	args := []string{"--no-psqlrc", "--tuples-only", "--no-align", "--set=ON_ERROR_STOP=1"}
 	args = appendConnectionArgs(args, value)
 	args = append(args, "--dbname="+value.Database, "--command=SHOW server_version_num")
-	environment := passwordEnv("PGPASSWORD", value.Password)
 	dockerArgs, err := dockerPostgresArgs(image, "psql", args, environment)
 	if err != nil {
 		return PostgresServerVersion{}, err
@@ -99,6 +102,32 @@ func QueryPostgresServerVersionDocker(ctx context.Context, value connection.Conn
 }
 
 func dockerPostgresArgs(image, tool string, args, environment []string) ([]string, error) {
+	settings := make(map[string]string, len(environment))
+	for _, setting := range environment {
+		key, value, _ := strings.Cut(setting, "=")
+		settings[key] = value
+	}
+	for _, name := range []string{"PGSSLROOTCERT", "PGSSLCERT", "PGSSLKEY", "PGSSLCRL"} {
+		value := settings[name]
+		if value != "" && !(name == "PGSSLROOTCERT" && value == "system") {
+			return nil, errors.New("PostgreSQL certificate files require host client tools; select clients.postgres.mode=host")
+		}
+	}
+	// Docker's host gateway changes the connection address. Never replace the
+	// identity required by verify-full with the container's gateway hostname.
+	args = append([]string(nil), args...)
+	for index, argument := range args {
+		if !strings.HasPrefix(argument, "--host=") {
+			continue
+		}
+		host := strings.TrimPrefix(argument, "--host=")
+		if settings["PGSSLMODE"] == "verify-full" && (settings["PGHOSTADDR"] != "" || isDockerLocalHost(host)) {
+			return nil, errors.New("PostgreSQL TLS hostname verification through a local gateway requires host client tools; select clients.postgres.mode=host")
+		}
+		if address := settings["PGHOSTADDR"]; address != "" {
+			args[index] = "--host=" + address
+		}
+	}
 	dockerArgs := []string{"run", "--rm"}
 	if runtime.GOOS != "windows" {
 		dockerArgs = append(dockerArgs, "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()))
@@ -108,6 +137,9 @@ func dockerPostgresArgs(image, tool string, args, environment []string) ([]strin
 	}
 	for _, value := range environment {
 		if index := strings.IndexByte(value, '='); index > 0 {
+			if value[:index] == "PGHOSTADDR" {
+				continue
+			}
 			dockerArgs = append(dockerArgs, "--env", value[:index])
 		}
 	}

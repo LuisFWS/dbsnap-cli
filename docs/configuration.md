@@ -117,6 +117,7 @@ selected. Different projects may each have a profile named `production`.
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `url` | Yes | PostgreSQL, MySQL, or MariaDB URL, or an `op://` reference whose resolved value is a URL. |
+| `ssh` | No | OpenSSH tunnel configuration. Omit it to connect directly. |
 
 Accepted schemes are `postgres`, `postgresql`, `mysql`, and `mariadb`. A URL
 must include a host and database. Reserved characters in credentials must be
@@ -140,6 +141,101 @@ op read "op://Private/My App Production/database_url"
 
 Do not paste resolved secrets into logs or issues. Direct credentials are not
 accepted in `.dbsync.yml`.
+
+### PostgreSQL TLS policy
+
+PostgreSQL version probes, dumps, and restores honor these URL options:
+`sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `sslcrl`, and `connect_timeout`.
+They are passed through the client environment. URL values override the
+corresponding inherited libpq environment settings. Unsupported, repeated, or
+malformed options are rejected before connecting instead of being ignored.
+
+Use `sslmode=verify-full` with trusted root certificates to verify the database
+server's identity. `sslrootcert=system` also requires `verify-full`. With an SSH
+tunnel, the URL hostname remains the expected certificate identity while the
+TCP connection uses the local forwarded address. Use `ssh.internal_host` when
+the tunnel destination differs from that hostname.
+
+Docker receives supported policy settings by environment variable name, without
+putting their values in launch arguments. Host certificate files, or
+`verify-full` connections routed through a local gateway/SSH tunnel, require
+native PostgreSQL tools (`clients.postgres.mode: host`). These configurations
+stop with an error in Docker mode because their certificate paths or server
+identity cannot be preserved by the current Docker adapter. Direct connections
+to a remote hostname support `verify-full` with `sslrootcert=system` in a
+compatible image.
+
+### SSH tunnels
+
+Use an SSH tunnel when the database is reachable only from an SSH server.
+The host and port in `url` identify the database **as seen from that server**.
+For example, a database listening only on the SSH server's loopback interface:
+
+```yaml
+projects:
+  my-app:
+    connections:
+      production:
+        url: "postgresql://dbuser:password@127.0.0.1:5432/app"
+        ssh:
+          host: bastion.example.com
+          user: deploy
+          port: 22
+          # Optional; omit when using an SSH agent, including 1Password.
+          identity_file: ~/.ssh/id_ed25519
+```
+
+For MySQL/MariaDB, use the corresponding URL and database port, usually `3306`.
+The URL can also be an `op://` reference. The same `ssh` mapping is supported
+in `.dbsync.yml`, where the URL must remain an `op://` reference.
+
+| SSH field | Required | Meaning |
+| --- | --- | --- |
+| `host` | Yes | SSH server hostname, IP, or `Host` alias from `~/.ssh/config`. |
+| `user` | No | SSH login user; inherits OpenSSH configuration/current user. Independent of the database user. |
+| `port` | No | SSH server port, `1`–`65535`; inherits OpenSSH configuration or `22`. Independent of the database port. |
+| `identity_file` | No | Path to an SSH identity, with `~/` expansion. Omit to use configured identities or an agent. Private key contents and SSH passwords are not accepted. |
+| `internal_host` | No | Database host as seen from the SSH server. Overrides only the tunnel destination; the original URL and 1Password reference remain unchanged. The database port still comes from the URL. |
+
+When a saved URL uses a public hostname but the database listens on the SSH
+server's loopback interface, set `ssh.internal_host: 127.0.0.1` or pass
+`--ssh-internal-host 127.0.0.1` together with `--ssh-host`. This also works with
+`op://` URLs without changing the credential stored in 1Password.
+
+Configure a connection through the private URL prompt and SSH flags:
+
+```bash
+dbs connections add production --ssh-host bastion.example.com --ssh-user deploy
+dbs connections add staging --ssh-host my-ssh-alias
+dbs connections edit production --ssh-host bastion.example.com --ssh-user deploy --ssh-port 2222 --ssh-key ~/.ssh/id_ed25519
+dbs connections edit production --no-ssh
+```
+
+When SSH flags are supplied, they replace the previous SSH configuration;
+`--ssh-host` is required. Editing without SSH flags preserves that configuration.
+At the edit prompt, leave the database URL empty to keep its current value
+when changing only SSH settings.
+The add/edit interactive menu also offers direct connection, SSH tunnel, and
+(when editing) keeping the current transport.
+
+OpenSSH must be in `PATH`. DBSnap CLI respects `~/.ssh/config` and `SSH_AUTH_SOCK`,
+including a configured 1Password SSH agent. Encrypted private keys must be
+unlocked through an agent; SSH password/passphrase prompts are disabled.
+The server must already be trusted in `known_hosts`. For a new server, verify
+its fingerprint and establish trust with the normal `ssh` client first.
+
+`snapshot`, `pull`, and `restore --to` open a private loopback tunnel on an
+available local port before PostgreSQL preflight or database operations. They
+share one SSH authentication and close their own tunnel on success, failure,
+or interruption. Existing SSH sessions are left intact. `connections list`
+shows the transport without resolving secrets; `connections test` validates
+configuration without opening SSH or testing database connectivity.
+
+`dbs open database --connection production` opens DBX using the same tunnel.
+Keep its interactive terminal open while using DBX, then press Enter to close
+the tunnel. Closing the tunnel disconnects that DBX connection. This command
+requires an interactive terminal for SSH profiles because DBX's connection deep
+link does not accept SSH configuration.
 
 ### `projects`
 

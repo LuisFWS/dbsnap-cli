@@ -27,8 +27,16 @@ func newRunCommand(runtime *Runtime) *cobra.Command {
 		Short: "Run a command configured by the current project",
 		Example: `  dbs run sync
   dbs run sync --yes`,
-		Args: cobra.ExactArgs(1),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 && runtime.hasInteractiveInput() {
+				return nil
+			}
+			return cobra.ExactArgs(1)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return runtime.interactiveCommands(cmd.Context())
+			}
 			return runtime.runProjectCommand(cmd.Context(), args[0], assumeYes)
 		},
 	}
@@ -41,6 +49,12 @@ func newCommandsCommand(runtime *Runtime) *cobra.Command {
 		Use:     "commands",
 		Short:   "Manage custom commands",
 		Example: "  dbs commands add sync --scope project-global\n  dbs commands remove sync --scope project-global --yes",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if runtime.hasInteractiveInput() {
+				return runtime.interactiveCommands(cmd.Context())
+			}
+			return cmd.Help()
+		},
 	}
 	var addScope string
 	add := &cobra.Command{

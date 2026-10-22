@@ -6,6 +6,13 @@
   archive creator major. Legacy snapshots without that metadata warn and use
   the newest available client, with PostgreSQL 18 as the Docker baseline. Tools
   can run from a complete host installation or an ephemeral Docker image.
+- PostgreSQL probes, dumps, and restores share the same validated TLS policy.
+  Supported URL options are applied through the child environment; unsupported
+  or repeated options fail before connecting. A database name cannot contain
+  another libpq connection string that would override that policy. SSH routing
+  preserves the original database hostname for certificate verification.
+  Docker rejects host certificate paths and strict hostname verification over
+  a local gateway/tunnel; use host PostgreSQL tools for these configurations.
 - Use only trusted Docker images. The container receives `PGPASSWORD` through
   its environment and access to the relevant snapshot directory. Restore mounts
   are read-only; dump operations require write access. A custom image can read
@@ -33,9 +40,19 @@
   of permanently removing them.
 - Database clients are invoked with executable and argument arrays, never a
   shell command string.
+- SSH tunnels use the system OpenSSH client with a private control socket and
+  a local port bound only to `127.0.0.1`. Each operation owns its SSH process
+  and closes it on completion, error, or interruption. Server host keys must
+  already be trusted; host-key checking remains strict. Authentication uses
+  keys or an agent, including 1Password; SSH password and passphrase prompts
+  are disabled. Agent forwarding, X11 forwarding, configured port forwards,
+  and local commands are disabled for the tunnel's master connection.
 - Passwords are passed only through the child process environment. DBSnap CLI does not
   place them in command arguments, but a selected database client or Docker
   image necessarily receives them.
+- Opening DBX sends only non-secret connection fields and a validated `sslmode`
+  in the launch URL. Passwords and other URL options are not forwarded. Enter
+  the password and any additional connection options directly in DBX.
 - DBSnap CLI does not intentionally write connection URLs, passwords, tokens, or
   resolved 1Password values to its output or snapshot metadata. Output produced
   by the selected database client is forwarded to the terminal; a malicious or

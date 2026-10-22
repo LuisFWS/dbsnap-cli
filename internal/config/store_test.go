@@ -3,10 +3,27 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestAppOptionsCommentsSurviveSaving(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yml")
+	global := Global{Apps: Apps{Config: "vscode", Database: "dbx"}}
+	for index := 0; index < 2; index++ {
+		require.NoError(t, WriteGlobal(path, global))
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Equal(t, 1, strings.Count(string(data), "Opções: vscode, cursor, zed"))
+		require.Contains(t, string(data), "Opções: dbx (único suportado atualmente)")
+		loaded, err := Load(path, "")
+		require.NoError(t, err)
+		require.Equal(t, global.Apps, loaded.Global.Apps)
+		global = loaded.Global
+	}
+}
 
 func TestProjectOverridesGlobalSnapshotsDir(t *testing.T) {
 	dir := t.TempDir()

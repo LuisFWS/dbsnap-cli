@@ -42,8 +42,8 @@ submenu, return to the main menu, or exit. Before executing an action, it prints
 the equivalent direct command without connection URLs or passwords.
 
 The Configuration menu opens either the current project's `.dbsync.yml` or the
-private global configuration file in Visual Studio Code and waits for the
-editor to close. Settings are ordered and labeled by Project, Global, and
+private global configuration file in the configured editor (Visual Studio Code
+by default) and waits for the editor to close. Settings are ordered and labeled by Project, Global, and
 PostgreSQL scope.
 
 The interactive interface uses distinct visual states for context, equivalent
@@ -197,6 +197,65 @@ Validates the snapshot and moves both the dump and its `.meta.json` file to
 `~/.Trash/dbs`. Confirmation is required unless `--yes` is supplied. Bulk
 deletion requires `--project` so its scope is always explicit.
 
+## `dbs open`
+
+```bash
+dbs open config
+dbs open config --app zed
+dbs open config --app cursor
+dbs open database
+dbs open database --connection staging
+dbs open database --app dbx
+dbs open database --name "MX2 local"
+```
+
+Global application preferences:
+
+```yaml
+apps:
+  config: vscode
+  database: dbx
+```
+
+Missing preferences default to `vscode` and `dbx`. `--app` overrides the app
+for one invocation without changing the saved preference. Config editors support
+`vscode` (`code --wait`), `cursor` (`cursor --wait`), and `zed` (`zed --wait`);
+the editor command must be installed in PATH. Interactive config editing uses
+the same preference for global and project files. `dbs config open` remains
+available as an alias and also accepts `--app`.
+An explicit editor opens even when the global YAML is invalid. Without `--app`,
+an unreadable or invalid configuration falls back to VS Code so the file can
+be repaired; DBS does not rewrite the configuration during this fallback.
+
+`dbs open database` opens the detected local project database, regardless of
+`default_source`. Use `--connection` to select a saved project connection,
+including 1Password references. Only DBX is supported initially; unknown apps
+fail before launching. On macOS, DBS launches the registered `dbx://` protocol
+with encoded connection fields and a temporary connection removed after
+disconnecting. The password is never included in the connection link; enter
+it directly in DBX if requested. A valid `sslmode` setting such as
+`sslmode=require` is preserved. Other URL options can contain credentials and
+are not forwarded; configure any additional options directly in DBX when
+prompted by DBS. Invalid or duplicate `sslmode` settings stop the launch.
+No shell command or exported connection variables are involved. Credentials
+are omitted from DBS output, launch errors, and launch arguments.
+DBX Desktop must be installed and opened once to
+register its protocol. When DBX is closed, DBS supplies the connection link as
+startup arguments, which DBX queues until its frontend is ready. When already
+running, DBS delivers the normal deep link. The default display name is
+`project · local/profile · database`; override it with `--name`.
+
+The database parameter selects the initial database; it does not hide other
+accessible databases. DBX's visible-database filter is configured separately
+inside DBX and is not supported by its connection deep links.
+
+Set a persistent app preference with:
+
+```bash
+dbs config set config-app zed
+dbs config set database-app dbx
+```
+
 ## `dbs run`
 
 ```bash
@@ -234,6 +293,9 @@ Both forms list profiles grouped by project, including project ID, connection
 name, normalized driver, masked host, database, and default status. Use
 `--project <project>` to filter the table. An `op://` value is displayed only
 as a 1Password reference and is never resolved by this command.
+The transport column identifies direct connections and SSH tunnels.
+In an interactive terminal, `dbs connections` opens the menu. Passing
+`--project <project>` explicitly keeps the direct, project-filtered listing.
 
 ### Add or edit a profile
 
@@ -242,6 +304,8 @@ dbs connections add <name>
 dbs connections edit <name>
 dbs connections add <name> --project <project>
 dbs connections add <name> --scope project
+dbs connections add <name> --ssh-host <host-or-alias> [--ssh-user <user>] [--ssh-port <port>] [--ssh-key <path>] [--ssh-internal-host <database-host>]
+dbs connections edit <name> --no-ssh
 ```
 
 DBSnap CLI prompts for a supported database URL or an `op://vault/item/field`
@@ -255,6 +319,19 @@ under `projects.<project>.connections` in the private global file. Use
 `.dbsync.yml`; direct URLs are rejected in that scope. Project-file definitions
 override matching global-project definitions. The first project connection
 becomes its default source.
+
+`--ssh-host` enables an OpenSSH tunnel using a key or SSH agent, including
+1Password. The database URL must point to the database as seen from the SSH
+server. Omitted SSH user, port, and identity use OpenSSH defaults and
+`~/.ssh/config`. SSH flags replace the existing SSH settings; an edit without
+SSH flags preserves them. `--no-ssh` removes tunneling. The interactive add/edit
+menu also offers these transport settings. See [SSH tunnels](configuration.md#ssh-tunnels).
+At the edit prompt, an empty URL keeps the existing value, allowing SSH settings
+to change without re-entering database credentials.
+
+Snapshots, pulls, and remote restores close the tunnel when finished.
+`dbs open database --connection <name>` keeps it open in an interactive terminal
+until Enter is pressed; keep that terminal open while using the connection in DBX.
 
 ### Remove a profile
 
@@ -274,6 +351,7 @@ dbs connections test <name>
 
 Resolves a 1Password reference when present and validates the resulting URL.
 It does not connect to the database or execute a query.
+For SSH profiles, it also validates the SSH configuration without opening a tunnel.
 
 ## `dbs config show`
 

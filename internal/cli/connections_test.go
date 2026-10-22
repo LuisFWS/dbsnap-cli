@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/LuisFWS/dbsnap-cli/internal/config"
+	"github.com/LuisFWS/dbsnap-cli/internal/ui"
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,6 +27,32 @@ func TestConnectionsCommandRegistersManagementSubcommands(t *testing.T) {
 
 func TestPrioritizeNameMovesCurrentProjectToFront(t *testing.T) {
 	require.Equal(t, []string{"mx2", "alpha", "zeta"}, prioritizeName([]string{"alpha", "mx2", "zeta"}, "mx2"))
+}
+
+func TestConnectionsExplicitProjectBypassesInteractiveMenu(t *testing.T) {
+	root, _ := configuredLaravelProject(t)
+	out := &bytes.Buffer{}
+	runtime := NewRuntime(strings.NewReader(""), out, &bytes.Buffer{})
+	runtime.Getwd = func() (string, error) { return root, nil }
+	global, path, err := runtime.loadGlobalConfig()
+	require.NoError(t, err)
+	current := global.Projects["mx2"]
+	current.Connections = map[string]config.ConnectionProfile{"current-profile": {URL: "mysql://user:secret@current-db/mx2"}}
+	global.Projects["mx2"] = current
+	global.Projects["other"] = config.Project{Connections: map[string]config.ConnectionProfile{"requested-profile": {URL: "mysql://user:secret@other-db/other"}}}
+	require.NoError(t, config.WriteGlobal(path, global))
+	runtime.Choose = func(string, []ui.Choice) (string, error) {
+		t.Fatal("an explicit project must use the requested project's direct listing")
+		return "", nil
+	}
+	command := newRootCommand("test", runtime)
+	command.SetArgs([]string{"connections", "--project", "other"})
+	require.NoError(t, command.Execute())
+	require.Contains(t, out.String(), "requested-profile")
+	require.NotContains(t, out.String(), "current-profile")
+	command = newRootCommand("test", runtime)
+	command.SetArgs([]string{"connections", "--project", "missing"})
+	require.ErrorContains(t, command.Execute(), "project \"missing\" was not found")
 }
 
 func TestConnectionAddScopesToCurrentProjectAndSetsFirstAsDefault(t *testing.T) {

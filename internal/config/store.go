@@ -23,6 +23,9 @@ func Load(globalPath, projectPath string) (Effective, error) {
 	if err := readYAML(globalPath, &global); err != nil {
 		return Effective{}, fmt.Errorf("read global configuration: %w", err)
 	}
+	if err := validateGlobalSSH(global); err != nil {
+		return Effective{}, err
+	}
 	if err := validateCommands(global.Commands); err != nil {
 		return Effective{}, fmt.Errorf("global configuration: %w", err)
 	}
@@ -153,6 +156,9 @@ func WriteGlobal(path string, global Global) error {
 	if path == "" {
 		return errors.New("global configuration path is required")
 	}
+	if err := validateGlobalSSH(global); err != nil {
+		return err
+	}
 	if err := validateCommands(global.Commands); err != nil {
 		return err
 	}
@@ -235,9 +241,35 @@ func WriteProject(path string, project ProjectFile) error {
 }
 
 func validateProjectConnections(connections map[string]ConnectionProfile) error {
+	if err := validateSSH(connections); err != nil {
+		return err
+	}
 	for _, profile := range connections {
 		if !strings.HasPrefix(strings.TrimSpace(profile.URL), "op://") {
 			return errors.New("project connections may contain only op:// references; store direct URLs in the global project configuration")
+		}
+	}
+	return nil
+}
+
+func validateGlobalSSH(global Global) error {
+	if err := validateSSH(global.LegacyConnections); err != nil {
+		return err
+	}
+	for _, project := range global.Projects {
+		if err := validateSSH(project.Connections); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateSSH(profiles map[string]ConnectionProfile) error {
+	for _, profile := range profiles {
+		if profile.SSH != nil {
+			if err := profile.SSH.Validate(); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

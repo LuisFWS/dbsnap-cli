@@ -11,16 +11,23 @@ const (
 )
 
 type Connection struct {
-	Driver   Driver
-	Host     string
-	Port     string
-	Database string
-	Username string
-	Password string
+	Driver    Driver
+	Host      string
+	Port      string
+	Database  string
+	Username  string
+	Password  string
+	URLParams string
+	SSH       *SSHConfig
+	// OriginalHost retains the database identity when Host points at a tunnel.
+	OriginalHost string
 }
 
 func (connection Connection) MaskedHost() string {
 	host := strings.TrimSpace(connection.Host)
+	if connection.OriginalHost != "" {
+		host = strings.TrimSpace(connection.OriginalHost)
+	}
 	if len(host) <= 4 {
 		return "***"
 	}

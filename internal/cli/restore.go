@@ -69,6 +69,11 @@ func (runtime *Runtime) runRestore(ctx context.Context, value, toProfile, reques
 		title = "Plan: DESTRUCTIVE REMOTE RESTORE"
 	}
 	runtime.printPlan(title, nil, &destinationConnection, path)
+	ctx, destinationConnection, closeTunnel, err := runtime.openTunnel(ctx, destinationConnection)
+	if err != nil {
+		return err
+	}
+	defer closeTunnel()
 	engine := runtime.engine(env, "")
 	if destinationConnection.Driver == connection.DriverPostgres && runtime.Clients == nil {
 		record, err := snapshot.Load(path)
@@ -93,7 +98,7 @@ func (runtime *Runtime) runRestore(ctx context.Context, value, toProfile, reques
 			runtime.printLocalPostgresCompatibilityWarning(record, prepared.Server)
 		}
 	}
-	if err := engine.Restore(ctx, path, destinationConnection, operations.RestoreOptions{Remote: remote, ToProfile: toProfile}, runtime.policy(assumeYes)); err != nil {
+	if err := engine.Restore(ctx, path, destinationConnection, operations.RestoreOptions{Remote: remote, ToProfile: toProfile}, runtime.policy(ctx, assumeYes)); err != nil {
 		return err
 	}
 	if deleteAfterRestore {

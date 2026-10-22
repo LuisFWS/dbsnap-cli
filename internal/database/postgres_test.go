@@ -121,8 +121,9 @@ func TestPostgresClientUsesResolvedToolchainPaths(t *testing.T) {
 }
 
 type runnerCall struct {
-	name string
-	args []string
+	name        string
+	args        []string
+	environment []string
 }
 
 type recordingRunner struct {
@@ -130,8 +131,8 @@ type recordingRunner struct {
 	failAt int
 }
 
-func (runner *recordingRunner) Run(_ context.Context, name string, args, _ []string, _ io.Reader) error {
-	runner.calls = append(runner.calls, runnerCall{name: name, args: append([]string(nil), args...)})
+func (runner *recordingRunner) Run(_ context.Context, name string, args, environment []string, _ io.Reader) error {
+	runner.calls = append(runner.calls, runnerCall{name: name, args: append([]string(nil), args...), environment: append([]string(nil), environment...)})
 	if runner.failAt == len(runner.calls) {
 		return errors.New("failed")
 	}

@@ -92,6 +92,11 @@ func (runtime *Runtime) runSnapshot(ctx context.Context, profile, requestedProje
 		return err
 	}
 	runtime.printPlan("Plan: read-only remote snapshot", &source, nil, "")
+	ctx, source, closeTunnel, err := runtime.openTunnel(ctx, source)
+	if err != nil {
+		return err
+	}
+	defer closeTunnel()
 	engine := runtime.engine(env, profile)
 	if source.Driver == connection.DriverPostgres && runtime.Clients == nil {
 		prepared, err := runtime.preparePostgresDump(ctx, env.effective, source)

@@ -19,6 +19,28 @@ func (runtime *Runtime) runConfigSet(key, value, requestedProject string) error 
 		return errors.New("--project is supported only when setting default-source")
 	}
 	switch key {
+	case "config-app", "database-app":
+		if key == "config-app" {
+			if _, err := configEditor(value); err != nil {
+				return err
+			}
+		} else if value != "dbx" {
+			return errors.New("unsupported database app; currently only dbx is supported")
+		}
+		global, path, err := runtime.loadGlobalConfig()
+		if err != nil {
+			return err
+		}
+		if key == "config-app" {
+			global.Apps.Config = value
+		} else {
+			global.Apps.Database = value
+		}
+		if err := config.WriteGlobal(path, global); err != nil {
+			return err
+		}
+		fmt.Fprintf(runtime.Out, "Global %s set to %s\n", key, value)
+		return nil
 	case "snapshots-dir":
 		global, path, err := runtime.loadGlobalConfig()
 		if err != nil {
@@ -161,7 +183,7 @@ func (runtime *Runtime) runConfigSet(key, value, requestedProject string) error 
 		fmt.Fprintf(runtime.Out, "Default source for project %s set to %s\n", projectIDValue, value)
 		return nil
 	default:
-		return errors.New("unsupported configuration key; use snapshots-dir, postgres-tools-mode, postgres-docker-image, postgres-bin-dirs, project-snapshots-dir, default-source, local-resolver, local-url-var, or local-driver-var")
+		return errors.New("unsupported configuration key; use config-app, database-app, snapshots-dir, postgres-tools-mode, postgres-docker-image, postgres-bin-dirs, project-snapshots-dir, default-source, local-resolver, local-url-var, or local-driver-var")
 	}
 }
 

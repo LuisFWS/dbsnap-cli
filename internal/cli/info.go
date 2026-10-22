@@ -145,9 +145,19 @@ func pluralize(word string, count int) string {
 }
 
 func newConfigCommand(runtime *Runtime) *cobra.Command {
-	command := &cobra.Command{Use: "config", Short: "Inspect and update DBSnap CLI configuration", Example: "  dbs config show\n  dbs config set snapshots-dir ~/BACKUPS_DB"}
+	command := &cobra.Command{Use: "config", Short: "Inspect and update DBSnap CLI configuration", Example: "  dbs config show\n  dbs config set snapshots-dir ~/BACKUPS_DB",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if runtime.hasInteractiveInput() {
+				return runtime.interactiveConfigLoop()
+			}
+			return cmd.Help()
+		}}
 	command.AddCommand(&cobra.Command{Use: "show", Short: "Show effective configuration with secrets masked", Example: "  dbs config show", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return runtime.runConfigShow() }})
+	open := newOpenConfigCommand(runtime)
+	open.Use = "open"
+	open.Example = "  dbs config open\n  dbs config open --app zed"
+	command.AddCommand(open)
 	var projectIDValue string
 	setCommand := &cobra.Command{
 		Use:   "set <key> <value>",
@@ -175,6 +185,7 @@ func (runtime *Runtime) runConfigShow() error {
 		return err
 	}
 	fmt.Fprintf(runtime.Out, "global_config: %s\nsnapshots_dir: %s\n", path, env.store.Root)
+	fmt.Fprintf(runtime.Out, "apps.config: %s\napps.database: %s\n", configApp(env.effective.Global.Apps.Config), databaseApp(env.effective.Global.Apps.Database))
 	if len(env.effective.Global.Clients.Postgres.BinDirs) > 0 {
 		fmt.Fprintf(runtime.Out, "postgres_bin_dirs: %s\n", strings.Join(env.effective.Global.Clients.Postgres.BinDirs, string(os.PathListSeparator)))
 	} else {

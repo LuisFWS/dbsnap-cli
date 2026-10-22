@@ -1,13 +1,13 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 
 	"github.com/LuisFWS/dbsnap-cli/internal/ui"
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 )
 
 // NewRootCommand creates the DBSnap CLI command tree.
@@ -22,8 +22,7 @@ func newRootCommand(version string, runtime *Runtime) *cobra.Command {
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			input, ok := runtime.In.(*os.File)
-			if !ok || !term.IsTerminal(int(input.Fd())) {
+			if !runtime.hasInteractiveInput() {
 				return nil
 			}
 			firstMenu := true
@@ -42,7 +41,7 @@ func newRootCommand(version string, runtime *Runtime) *cobra.Command {
 				if action == "" {
 					return nil
 				}
-				if err := runtime.runInteractiveAction(cmd.Context(), string(action)); errors.Is(err, errInteractiveExit) {
+				if err := runtime.runInteractiveAction(cmd.Context(), string(action)); errors.Is(err, errInteractiveExit) || errors.Is(err, context.Canceled) {
 					return nil
 				} else if err != nil {
 					fmt.Fprintln(runtime.ErrOut, ui.ErrorMessage(err.Error()))
@@ -58,7 +57,7 @@ func newRootCommand(version string, runtime *Runtime) *cobra.Command {
 	cmd.AddCommand(
 		newInitCommand(runtime), newPullCommand(runtime), newSnapshotCommand(runtime),
 		newRestoreCommand(runtime), newListCommand(runtime), newDeleteCommand(runtime), newConnectionsCommand(runtime),
-		newRunCommand(runtime), newCommandsCommand(runtime), newConfigCommand(runtime), newDoctorCommand(runtime),
+		newRunCommand(runtime), newCommandsCommand(runtime), newConfigCommand(runtime), newOpenCommand(runtime), newDoctorCommand(runtime),
 	)
 	return cmd
 }

@@ -66,15 +66,7 @@ func (runtime *Runtime) runInteractiveAction(ctx context.Context, action string)
 }
 
 func (runtime *Runtime) editGlobalConfig() error {
-	path, err := config.GlobalPath()
-	if err != nil {
-		return err
-	}
-	command := exec.Command("code", "--wait", path)
-	command.Stdin = runtime.In
-	command.Stdout = runtime.Out
-	command.Stderr = runtime.ErrOut
-	return runtime.RunEditor(command)
+	return runtime.openConfig("")
 }
 
 func (runtime *Runtime) editProjectConfig() error {
@@ -82,11 +74,7 @@ func (runtime *Runtime) editProjectConfig() error {
 	if err != nil {
 		return err
 	}
-	command := exec.Command("code", "--wait", env.context.ProjectFile)
-	command.Stdin = runtime.In
-	command.Stdout = runtime.Out
-	command.Stderr = runtime.ErrOut
-	return runtime.RunEditor(command)
+	return runtime.editConfig(env.context.ProjectFile, "")
 }
 
 func (runtime *Runtime) interactiveConfigLoop() error {
@@ -279,9 +267,18 @@ func (runtime *Runtime) interactiveConnections() error {
 			if err := validateConnectionName(name); err != nil {
 				return err
 			}
-			runtime.announceDirectCommand("dbs", "connections", "add", name, "--project", projectIDValue, "--scope", scope)
+			sshOptions, err := runtime.promptConnectionSSH(false)
+			if errors.Is(err, errInteractivePrevious) {
+				action = ""
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			arguments := []string{"dbs", "connections", "add", name, "--project", projectIDValue, "--scope", scope}
+			runtime.announceDirectCommand(append(arguments, sshOptions.arguments(false)...)...)
 			actionErr = runtime.interactiveChanged("Connection "+projectIDValue+"/"+name+" saved", func() error {
-				return runtime.runConnectionAddScoped(name, projectIDValue, scope)
+				return runtime.runConnectionAddScoped(name, projectIDValue, scope, sshOptions)
 			}, interactiveNextStepOptions{RepeatLabel: "Add another connection", PreviousLabel: "Back to connections"})
 		} else if action == "test" {
 			profile, back, err := runtime.chooseProfile(projectIDValue, "Select a connection", false)
@@ -306,9 +303,18 @@ func (runtime *Runtime) interactiveConnections() error {
 				continue
 			}
 			if action == "edit" {
-				runtime.announceDirectCommand("dbs", "connections", "edit", profile, "--project", projectIDValue, "--scope", scope)
+				sshOptions, err := runtime.promptConnectionSSH(true)
+				if errors.Is(err, errInteractivePrevious) {
+					action = ""
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				arguments := []string{"dbs", "connections", "edit", profile, "--project", projectIDValue, "--scope", scope}
+				runtime.announceDirectCommand(append(arguments, sshOptions.arguments(true)...)...)
 				actionErr = runtime.interactiveChanged("Connection "+projectIDValue+"/"+profile+" updated", func() error {
-					return runtime.runConnectionEditScoped(profile, projectIDValue, scope)
+					return runtime.runConnectionEditScoped(profile, projectIDValue, scope, sshOptions)
 				}, interactiveNextStepOptions{RepeatLabel: "Edit another connection", PreviousLabel: "Back to connections"})
 			} else {
 				runtime.announceConfirmedDirectCommand("dbs", "connections", "remove", profile, "--project", projectIDValue, "--scope", scope)
