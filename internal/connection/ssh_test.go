@@ -39,6 +39,12 @@ func TestSSHDockerRequiresContainerName(t *testing.T) {
 	require.NoError(t, (SSHConfig{Host: "server", Docker: true, InternalHost: "app-mysql_1.db"}).Validate())
 	require.Error(t, (SSHConfig{Host: "server", Docker: true, InternalHost: "127.0.0.1"}).Validate())
 	require.Error(t, (SSHConfig{Host: "server", Docker: true, InternalHost: "db;reboot"}).Validate())
+	// The URL host must fail when the profile is resolved, before opening SSH.
+	_, err := (Connection{Driver: DriverMySQL, Host: "10.0.0.5", SSH: &SSHConfig{Host: "server", Docker: true}}).ForwardAddress()
+	require.ErrorContains(t, err, "Docker service or container name")
+	address, err := (Connection{Driver: DriverMySQL, Host: "db.example.com", SSH: &SSHConfig{Host: "server", Docker: true, InternalHost: "app-db"}}).ForwardAddress()
+	require.NoError(t, err)
+	require.Equal(t, "app-db:3306", address)
 }
 
 func TestSSHForwardAddressUsesDatabasePortAndIPv6(t *testing.T) {

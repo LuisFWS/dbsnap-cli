@@ -63,3 +63,12 @@ func TestDockerAddressRejectsUnsafeNamesBeforeRunningCommands(t *testing.T) {
 		require.Error(t, err, name)
 	}
 }
+
+func TestDockerAddressReportsInterruptionInsteadOfMissingPermission(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	_, err := dockerAddress(ctx, func(context.Context, string) ([]byte, error) {
+		cancel()
+		return nil, errors.New("signal: killed")
+	}, "app-db")
+	require.ErrorContains(t, err, "cancelled or timed out")
+}

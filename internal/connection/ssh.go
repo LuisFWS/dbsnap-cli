@@ -77,5 +77,10 @@ func (connection Connection) ForwardAddress() (string, error) {
 		strings.ContainsFunc(host, unicode.IsSpace) || strings.ContainsFunc(host, unicode.IsControl) {
 		return "", errors.New("database host is invalid for an SSH tunnel")
 	}
+	if connection.SSH != nil && connection.SSH.Docker {
+		if err := ValidateDockerName(host); err != nil {
+			return "", err
+		}
+	}
 	return net.JoinHostPort(host, port), nil
 }
