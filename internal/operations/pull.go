@@ -140,7 +140,8 @@ func (engine Engine) createSafetySnapshot(ctx context.Context, local connection.
 }
 
 func (engine Engine) recoverLocal(ctx context.Context, client database.Client, local connection.Connection, safety snapshot.Record, restoreErr error) error {
-	recoveryErr := client.Restore(ctx, local, safety.Path, database.RestoreOptions{
+	// An interrupted restore leaves the database incomplete; recovery must still run.
+	recoveryErr := client.Restore(context.WithoutCancel(ctx), local, safety.Path, database.RestoreOptions{
 		RecreateDatabase: true, SourceServerVersion: safety.Metadata.ServerVersion,
 	})
 	if recoveryErr != nil {

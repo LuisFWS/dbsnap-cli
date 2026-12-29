@@ -12,10 +12,16 @@ import (
 )
 
 func (runtime *Runtime) openTunnel(ctx context.Context, value connection.Connection) (context.Context, connection.Connection, func(), error) {
-	if value.SSH == nil {
-		return ctx, value, func() {}, nil
+	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	// Respect nohup: watching an ignored SIGHUP would enable it again.
+	if !signal.Ignored(syscall.SIGHUP) {
+		signals = append(signals, syscall.SIGHUP)
 	}
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	// Direct connections need this too: an interrupted local restore must be recovered.
+	ctx, stop := signal.NotifyContext(ctx, signals...)
+	if value.SSH == nil {
+		return ctx, value, stop, nil
+	}
 	fmt.Fprintln(runtime.Out, "Opening SSH tunnel using the configured key/agent")
 	open := runtime.OpenTunnel
 	if open == nil {
