@@ -265,11 +265,13 @@ dbs connections add production --ssh-host my-ssh-alias --ssh-docker
 
 Requirements and limits:
 
-- The SSH user must be able to run `docker` on the server.
+- The SSH user must be able to run `docker` on the server. That permission is
+  equivalent to root access there, so protect the SSH key accordingly.
 - `ssh.host` must be the server where the database container runs. In a Docker
   Swarm with several servers, use the one running that database.
 - The host in the URL, or `internal_host` when set, must be the exact Swarm
-  service or container name. IP addresses and `localhost` are rejected.
+  service or container name. IP addresses and `localhost` are rejected. For a
+  container using the host network, use a regular tunnel to `127.0.0.1`.
 - Exactly one running container must match.
 - Use the container port in the URL, usually `3306` or `5432`, not a previously
   published external port.

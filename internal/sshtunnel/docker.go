@@ -15,6 +15,8 @@ import (
 
 var dockerIDPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+var errDockerInterrupted = errors.New("the Docker lookup over SSH was cancelled or timed out")
+
 // remoteRunner executes a command on the SSH server and returns its stdout.
 type remoteRunner func(ctx context.Context, command string) ([]byte, error)
 
@@ -32,6 +34,9 @@ func dockerAddress(ctx context.Context, run remoteRunner, name string) (string, 
 		"name=^" + regexp.QuoteMeta(name) + "$",
 	} {
 		output, err := run(ctx, "docker ps -q --no-trunc --filter status=running --filter '"+filter+"'")
+		if ctx.Err() != nil {
+			return "", errDockerInterrupted
+		}
 		if err != nil {
 			return "", errors.New("could not query Docker over SSH; the SSH user must be able to run docker on that server")
 		}
@@ -51,6 +56,9 @@ func dockerAddress(ctx context.Context, run remoteRunner, name string) (string, 
 		return "", errors.New("Docker returned an unexpected container ID")
 	}
 	output, err := run(ctx, "docker network inspect --format '{{json .Containers}}' $(docker network ls -q --filter driver=bridge)")
+	if ctx.Err() != nil {
+		return "", errDockerInterrupted
+	}
 	if err != nil {
 		return "", errors.New("could not inspect Docker networks over SSH")
 	}
