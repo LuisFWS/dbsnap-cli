@@ -32,13 +32,13 @@ func TestConnectionSSHFlagsAndEditingPreserveTransport(t *testing.T) {
 		cmd.SetArgs(args)
 		require.NoError(t, cmd.Execute())
 	}
-	run("connections", "add", "production", "--ssh-host", "bastion", "--ssh-user", "deploy", "--ssh-port", "2222", "--ssh-key", "~/.ssh/key", "--ssh-internal-host", "127.0.0.1")
+	run("connections", "add", "production", "--ssh-host", "bastion", "--ssh-user", "deploy", "--ssh-port", "2222", "--ssh-key", "~/.ssh/key", "--ssh-internal-host", "app-db", "--ssh-docker")
 	loadProfile := func() config.ConnectionProfile {
 		effective, err := config.Load("", filepath.Join(root, ".dbsync.yml"))
 		require.NoError(t, err)
 		return effective.Connections["production"]
 	}
-	want := &connection.SSHConfig{Host: "bastion", Port: 2222, User: "deploy", IdentityFile: "~/.ssh/key", InternalHost: "127.0.0.1"}
+	want := &connection.SSHConfig{Host: "bastion", Port: 2222, User: "deploy", IdentityFile: "~/.ssh/key", InternalHost: "app-db", Docker: true}
 	require.Equal(t, want, loadProfile().SSH)
 	run("connections", "edit", "production")
 	require.Equal(t, want, loadProfile().SSH)
@@ -85,7 +85,7 @@ func TestSSHPromptCanBeInterruptedWhileWaitingForInput(t *testing.T) {
 
 func TestInvalidSSHFlagsFailBeforeReadingCredentials(t *testing.T) {
 	for _, flags := range [][]string{
-		{"--ssh-user", "deploy"}, {"--ssh-host", ""}, {"--ssh-host", "host", "--ssh-port", "0"},
+		{"--ssh-user", "deploy"}, {"--ssh-docker"}, {"--ssh-host", ""}, {"--ssh-host", "host", "--ssh-port", "0"},
 		{"--ssh-host", "host", "--ssh-port", "65536"}, {"--ssh-host", "host", "--no-ssh"},
 	} {
 		t.Run(strings.Join(flags, " "), func(t *testing.T) {
@@ -328,6 +328,13 @@ func TestInteractiveSSHConfiguration(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, connection.SSHConfig{Host: "bastion", User: "deploy", Port: 2222, IdentityFile: "~/.ssh/key", InternalHost: "127.0.0.1"}, options.SSH)
 	require.Contains(t, options.arguments(false), "--ssh-host")
+	require.NotContains(t, options.arguments(false), "--ssh-docker")
+
+	runtime.Choose = func(string, []ui.Choice) (string, error) { return "ssh-docker", nil }
+	answers = []string{"bastion", "", "", "", ""}
+	options, err = runtime.promptConnectionSSH(false)
+	require.NoError(t, err)
+	require.Equal(t, []string{"--ssh-host", "bastion", "--ssh-docker"}, options.arguments(false))
 }
 
 func TestOpenDatabaseKeepsSSHTunnelUntilTerminalInput(t *testing.T) {

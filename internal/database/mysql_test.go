@@ -68,6 +68,7 @@ func TestMariaDBDumpUsesRoutinesEventsTriggers(t *testing.T) {
 	require.Contains(t, args, "--events")
 	require.Contains(t, args, "--triggers")
 	require.Contains(t, args, "--single-transaction")
+	require.Contains(t, args, "--no-tablespaces")
 	require.Contains(t, args, "--result-file=/tmp/a.sql")
 	require.NotContains(t, args, "secret")
 }

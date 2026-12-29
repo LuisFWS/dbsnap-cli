@@ -78,6 +78,17 @@ func Open(ctx context.Context, value connection.Connection) (connection.Connecti
 			if _, err := os.Stat(socket); err != nil {
 				continue
 			}
+			if ssh.Docker {
+				host, port, err := net.SplitHostPort(remote)
+				if err == nil {
+					host, err = dockerAddress(ready, controlRunner(binary, socket, ssh.Host), host)
+				}
+				if err != nil {
+					closeTunnel()
+					return connection.Connection{}, nil, err
+				}
+				remote = net.JoinHostPort(host, port)
+			}
 			// Reserve an ephemeral loopback port. If another process claims it
 			// before OpenSSH, the control request fails instead of using its port.
 			listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -97,6 +108,15 @@ func Open(ctx context.Context, value connection.Connection) (connection.Connecti
 			value.Host, value.Port = "127.0.0.1", port
 			return value, closeTunnel, nil
 		}
+	}
+}
+
+// controlRunner reuses the authenticated master. Without its socket the command
+// must fail instead of opening another connection.
+func controlRunner(binary, socket, host string) remoteRunner {
+	return func(ctx context.Context, command string) ([]byte, error) {
+		return exec.CommandContext(ctx, binary, "-F", "/dev/null", "-S", socket, "-T",
+			"-o", "ProxyCommand=false", "--", host, command).Output()
 	}
 }
 

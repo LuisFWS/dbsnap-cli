@@ -47,6 +47,9 @@
   keys or an agent, including 1Password; SSH password and passphrase prompts
   are disabled. Agent forwarding, X11 forwarding, configured port forwards,
   and local commands are disabled for the tunnel's master connection.
+- With `ssh.docker`, read-only `docker ps` and `docker network` queries run on the
+  SSH server through the same connection. The service name is validated before it
+  becomes part of a remote command, and remote error output is not displayed.
 - Passwords are passed only through the child process environment. DBSnap CLI does not
   place them in command arguments, but a selected database client or Docker
   image necessarily receives them.

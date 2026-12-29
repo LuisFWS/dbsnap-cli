@@ -21,11 +21,12 @@ func addSSHFlags(command *cobra.Command, options *connectionSSHOptions, editing 
 	command.Flags().StringVar(&options.SSH.User, "ssh-user", "", "SSH user (default: ~/.ssh/config or current user)")
 	command.Flags().StringVar(&options.SSH.IdentityFile, "ssh-key", "", "SSH identity file (default: SSH config/agent, including 1Password)")
 	command.Flags().StringVar(&options.SSH.InternalHost, "ssh-internal-host", "", "internal database host reachable from the SSH server (default: database URL host)")
+	command.Flags().BoolVar(&options.SSH.Docker, "ssh-docker", false, "treat the database host as a Docker service or container name on the SSH server (Dokploy)")
 	if editing {
 		command.Flags().BoolVar(&options.Disable, "no-ssh", false, "remove the SSH tunnel configuration")
 	}
 	command.PreRunE = func(cmd *cobra.Command, _ []string) error {
-		for _, flag := range []string{"ssh-host", "ssh-port", "ssh-user", "ssh-key", "ssh-internal-host"} {
+		for _, flag := range []string{"ssh-host", "ssh-port", "ssh-user", "ssh-key", "ssh-internal-host", "ssh-docker"} {
 			if cmd.Flags().Changed(flag) && options.SSH.Host == "" {
 				return errors.New("--ssh-host is required when specifying SSH settings")
 			}
@@ -57,6 +58,7 @@ func (runtime *Runtime) promptConnectionSSH(editing bool) (connectionSSHOptions,
 	choices := []ui.Choice{
 		{Label: "Direct connection", Value: "direct"},
 		{Label: "SSH tunnel (key or agent)", Value: "ssh"},
+		{Label: "SSH tunnel to a Docker database (Dokploy)", Value: "ssh-docker"},
 	}
 	if editing {
 		choices = append([]ui.Choice{{Label: "Keep current transport", Value: "keep"}}, choices...)
@@ -70,9 +72,10 @@ func (runtime *Runtime) promptConnectionSSH(editing bool) (connectionSSHOptions,
 		return connectionSSHOptions{}, errInteractivePrevious
 	}
 	options := connectionSSHOptions{Disable: selected == "direct"}
-	if selected != "ssh" {
+	if selected != "ssh" && selected != "ssh-docker" {
 		return options, nil
 	}
+	options.SSH.Docker = selected == "ssh-docker"
 	if options.SSH.Host, err = runtime.promptUI("SSH host or ~/.ssh/config alias"); err != nil {
 		return options, err
 	}
@@ -117,6 +120,9 @@ func (options connectionSSHOptions) arguments(editing bool) []string {
 	}
 	if options.SSH.InternalHost != "" {
 		args = append(args, "--ssh-internal-host", options.SSH.InternalHost)
+	}
+	if options.SSH.Docker {
+		args = append(args, "--ssh-docker")
 	}
 	return args
 }
