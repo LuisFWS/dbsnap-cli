@@ -15,7 +15,6 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -26,17 +25,12 @@ import (
 )
 
 func TestPostgresTLSRejectsDowngradeAndVerifiesTunnelIdentity(t *testing.T) {
-	psql, _ := exec.LookPath("psql")
-	if psql == "" {
-		for _, directory := range postgresCandidateDirectories(nil) {
-			if psql = clientExecutable(directory, "psql"); psql != "" {
-				break
-			}
-		}
+	// A psql in PATH may be broken; discovery keeps only installations that run.
+	toolchains, err := DiscoverPostgresToolchains(context.Background(), nil)
+	if err != nil {
+		t.Skip("working PostgreSQL client tools are required for the local TLS integration test")
 	}
-	if psql == "" {
-		t.Skip("psql is required for the local PostgreSQL TLS integration test")
-	}
+	psql := toolchains[0].Psql
 	for _, name := range postgresURLEnvironment {
 		t.Setenv(name, "")
 		require.NoError(t, os.Unsetenv(name))

@@ -24,35 +24,35 @@ func TestSnapshotPostgresMajorPrefersDumpClientVersion(t *testing.T) {
 }
 
 func TestPreparePostgresSelectsExactMajorWithoutUsingPathDefault(t *testing.T) {
-	version17 := writeCLIFakePostgresToolchain(t, "17.6", "170006")
-	version18 := writeCLIFakePostgresToolchain(t, "18.4", "180003")
-	t.Setenv("PATH", version17)
+	older := writeCLIFakePostgresToolchain(t, "98.6", "980006")
+	newest := writeCLIFakePostgresToolchain(t, "99.4", "990003")
+	t.Setenv("PATH", older)
 	output := &bytes.Buffer{}
 	runtime := NewRuntime(strings.NewReader(""), output, &bytes.Buffer{})
 	effective := config.Effective{}
-	effective.Global.Clients.Postgres.BinDirs = []string{version18, version17}
+	effective.Global.Clients.Postgres.BinDirs = []string{newest, older}
 
 	prepared, err := runtime.preparePostgresDump(context.Background(), effective, connection.Connection{
 		Driver: connection.DriverPostgres, Host: "production.invalid", Database: "app",
 	})
 
 	require.NoError(t, err)
-	require.Equal(t, 18, prepared.Server.Major)
-	require.Equal(t, filepath.Join(version18, "pg_dump"), prepared.Tools.PgDump)
+	require.Equal(t, 99, prepared.Server.Major)
+	require.Equal(t, filepath.Join(newest, "pg_dump"), prepared.Tools.PgDump)
 	require.Contains(t, output.String(), "compatibility: executable")
-	require.Contains(t, output.String(), version18)
+	require.Contains(t, output.String(), newest)
 }
 
 func TestPreparePostgresRestoreUsesDumpMajorAgainstOlderDestination(t *testing.T) {
-	version17 := writeCLIFakePostgresToolchain(t, "17.9", "170009")
-	version18 := writeCLIFakePostgresToolchain(t, "18.4", "170009")
-	t.Setenv("PATH", version17)
+	older := writeCLIFakePostgresToolchain(t, "98.9", "980009")
+	newest := writeCLIFakePostgresToolchain(t, "99.4", "980009")
+	t.Setenv("PATH", older)
 	output := &bytes.Buffer{}
 	runtime := NewRuntime(strings.NewReader(""), output, &bytes.Buffer{})
 	effective := config.Effective{}
-	effective.Global.Clients.Postgres.BinDirs = []string{version18, version17}
+	effective.Global.Clients.Postgres.BinDirs = []string{newest, older}
 	record := snapshot.Record{Metadata: snapshot.Metadata{
-		ServerVersion: "18.3", ClientVersion: "pg_dump (PostgreSQL) 18.4",
+		ServerVersion: "99.3", ClientVersion: "pg_dump (PostgreSQL) 99.4",
 	}}
 
 	prepared, err := runtime.preparePostgresRestore(context.Background(), effective, connection.Connection{
@@ -60,9 +60,9 @@ func TestPreparePostgresRestoreUsesDumpMajorAgainstOlderDestination(t *testing.T
 	}, record)
 
 	require.NoError(t, err)
-	require.Equal(t, 17, prepared.Server.Major)
-	require.Equal(t, 18, prepared.Tools.Major)
-	require.Equal(t, filepath.Join(version18, "pg_restore"), prepared.Tools.PgRestore)
+	require.Equal(t, 98, prepared.Server.Major)
+	require.Equal(t, 99, prepared.Tools.Major)
+	require.Equal(t, filepath.Join(newest, "pg_restore"), prepared.Tools.PgRestore)
 	require.NotContains(t, output.String(), "automatic local backup")
 	require.NotContains(t, output.String(), "blocked")
 }
@@ -125,6 +125,8 @@ esac
 	require.Contains(t, output.String(), "Docker image postgres:18-alpine")
 }
 
+// Tests that probe a server need a fake major above any real one: discovery also
+// finds the PostgreSQL clients installed on this machine and probes with the newest.
 func writeCLIFakePostgresToolchain(t *testing.T, clientVersion, serverVersionNumber string) string {
 	t.Helper()
 	directory := t.TempDir()
