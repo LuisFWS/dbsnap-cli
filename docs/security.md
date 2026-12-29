@@ -34,6 +34,9 @@
   database before importing the snapshot.
 - A remote restore always requires `--to`, confirmation, and the exact typed
   destination database name. `--yes` never bypasses these gates.
+- Interrupting an operation (Ctrl+C, termination, or a closed terminal) stops it
+  and closes its tunnel. If a local restore had already started, the safety
+  backup is restored before exiting. A forced kill (`SIGKILL`) cannot do this.
 - Dumps are validated as non-empty, stored with a SHA-256 checksum, and checked
   again before restore.
 - Snapshot deletion moves both the dump and metadata to `~/.Trash/dbs` instead

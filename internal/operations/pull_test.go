@@ -107,3 +107,29 @@ func TestPullRecoversPreviousLocalDatabaseWhenRestoreFails(t *testing.T) {
 	require.Equal(t, 1, safetyClient.restoreCalls)
 	require.Contains(t, safetyClient.restorePaths[0], "local-before-restore")
 }
+
+type interruptedClient struct {
+	fakeClient
+	interrupt context.CancelFunc
+}
+
+func (client *interruptedClient) Restore(ctx context.Context, value connection.Connection, path string, options database.RestoreOptions) error {
+	if client.restoreCalls == 0 {
+		client.interrupt()
+	}
+	_ = client.fakeClient.Restore(ctx, value, path, options)
+	return ctx.Err()
+}
+
+func TestPullRecoversLocalDatabaseAfterInterruption(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	client := &interruptedClient{interrupt: cancel}
+	engine := Engine{Clients: fakeFactory(client), Store: snapshot.Store{Root: t.TempDir()}}
+	value := connection.Connection{Driver: connection.DriverMySQL, Host: "localhost", Database: "app"}
+
+	_, err := engine.Pull(ctx, value, value, Policy{AssumeYes: true})
+
+	require.ErrorContains(t, err, "recovered automatically")
+	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, 2, client.restoreCalls)
+}

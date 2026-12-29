@@ -9,9 +9,11 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -373,5 +375,32 @@ func TestOpenDatabaseKeepsSSHTunnelUntilTerminalInput(t *testing.T) {
 			}
 			require.True(t, closed)
 		})
+	}
+}
+
+func TestDatabaseOperationsAreCancelledBySignals(t *testing.T) {
+	for _, ssh := range []*connection.SSHConfig{nil, {Host: "bastion"}} {
+		for _, received := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
+			t.Run(fmt.Sprintf("ssh=%t/%s", ssh != nil, received), func(t *testing.T) {
+				if signal.Ignored(received) {
+					t.Skip("signal is ignored in this environment")
+				}
+				runtime := NewRuntime(strings.NewReader(""), io.Discard, io.Discard)
+				runtime.OpenTunnel = func(_ context.Context, value connection.Connection) (connection.Connection, func(), error) {
+					return value, func() {}, nil
+				}
+				ctx, _, closeTunnel, err := runtime.openTunnel(context.Background(), connection.Connection{Host: "localhost", SSH: ssh})
+				require.NoError(t, err)
+				defer closeTunnel()
+				process, err := os.FindProcess(os.Getpid())
+				require.NoError(t, err)
+				require.NoError(t, process.Signal(received))
+				select {
+				case <-ctx.Done():
+				case <-time.After(3 * time.Second):
+					t.Fatal("signal must cancel the operation so that it can clean up")
+				}
+			})
+		}
 	}
 }
