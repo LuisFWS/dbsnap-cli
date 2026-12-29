@@ -252,18 +252,18 @@ func TestPostgresPreflightAndDumpUseTunnel(t *testing.T) {
 	profile.URL = "postgres://dbuser:database-secret@db.internal:5432/app"
 	entry.Connections["production"] = profile
 	global.Projects["mx2"] = entry
-	directory := writeCLIFakePostgresToolchain(t, "18.4", "180003")
+	directory := writeCLIFakePostgresToolchain(t, "99.4", "990003")
 	global.Clients.Postgres = config.DatabaseClients{Mode: "host", BinDirs: []string{directory}}
 	require.NoError(t, config.WriteGlobal(path, global))
 	log := filepath.Join(t.TempDir(), "clients.log")
 	t.Setenv("DBS_TEST_CLIENT_LOG", log)
 	psql := `#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'psql (PostgreSQL) 18.4'; exit; fi
+if [ "$1" = "--version" ]; then echo 'psql (PostgreSQL) 99.4'; exit; fi
 printf '%s\n' "$@" "PGHOSTADDR=$PGHOSTADDR" >> "$DBS_TEST_CLIENT_LOG"
-echo 180003
+echo 990003
 `
 	dump := `#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'pg_dump (PostgreSQL) 18.4'; exit; fi
+if [ "$1" = "--version" ]; then echo 'pg_dump (PostgreSQL) 99.4'; exit; fi
 printf '%s\n' "$@" "PGHOSTADDR=$PGHOSTADDR" >> "$DBS_TEST_CLIENT_LOG"
 for argument do
   case "$argument" in --file=*) printf snapshot > "${argument#--file=}" ;; esac
