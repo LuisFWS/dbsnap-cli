@@ -21,6 +21,10 @@ type fakeClient struct {
 	restorePaths   []string
 }
 
+func (client *fakeClient) Ping(context.Context, connection.Connection) error {
+	return nil
+}
+
 func (client *fakeClient) Dump(_ context.Context, _ connection.Connection, file string) error {
 	client.dumpCalls++
 	if client.dumpErr != nil {

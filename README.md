@@ -184,9 +184,12 @@ connection. Neither command prints passwords or resolved 1Password values.
 dbs pull
 ```
 
-The command uses the project's `default_source`, creates and validates a
-snapshot, preserves it in the snapshot store, displays the plan, and asks before
-restoring the detected local database.
+The command first resolves the local database configuration and verifies a live
+connection to that database using its configured credentials. If the check fails,
+it stops before resolving remote credentials, opening SSH, or downloading a snapshot.
+It then uses the project's `default_source`, creates and validates a snapshot,
+preserves it in the snapshot store, displays the plan, and asks before restoring
+the detected local database.
 
 To choose another profile or confirm only the local restore non-interactively:
 

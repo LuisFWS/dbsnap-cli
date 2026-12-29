@@ -103,8 +103,16 @@ func TestInvalidSSHFlagsFailBeforeReadingCredentials(t *testing.T) {
 }
 
 type sshTestClient struct {
+	ping    func(connection.Connection) error
 	dump    func(connection.Connection) error
 	restore func(connection.Connection) error
+}
+
+func (client sshTestClient) Ping(_ context.Context, value connection.Connection) error {
+	if client.ping != nil {
+		return client.ping(value)
+	}
+	return nil
 }
 
 func (client sshTestClient) Dump(_ context.Context, value connection.Connection, path string) error {
@@ -221,8 +229,20 @@ func TestSSHTunnelFailurePreventsDatabaseOperations(t *testing.T) {
 		return connection.Connection{}, nil, errors.New("SSH unavailable")
 	}
 	runtime.Clients = func(connection.Driver) (database.Client, error) {
-		t.Fatal("must not use database after SSH failure")
-		return nil, nil
+		return sshTestClient{
+			ping: func(value connection.Connection) error {
+				require.Nil(t, value.SSH, "only the local database may be checked before SSH")
+				return nil
+			},
+			dump: func(connection.Connection) error {
+				t.Fatal("must not dump database after SSH failure")
+				return nil
+			},
+			restore: func(connection.Connection) error {
+				t.Fatal("must not restore database after SSH failure")
+				return nil
+			},
+		}, nil
 	}
 	require.ErrorContains(t, runtime.runSnapshot(context.Background(), "production", ""), "SSH unavailable")
 	require.ErrorContains(t, runtime.runPull(context.Background(), "production", true, false, false, nil), "SSH unavailable")

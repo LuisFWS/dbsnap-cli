@@ -83,6 +83,9 @@ dbs pull [profile] --delete-local-backup-after-restore
 Creates a remote snapshot and then restores it to the detected local database.
 When `profile` is omitted, DBSnap CLI uses the project's `default_source`.
 
+The local database is checked first. If it is stopped or its credentials fail,
+the command ends before reading remote credentials or opening SSH.
+
 `--yes` skips only the local restore confirmation. The dump must still succeed,
 be non-empty, and be stored with valid metadata before the local database is
 changed.
