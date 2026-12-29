@@ -57,7 +57,8 @@ func (client MySQLClient) Restore(ctx context.Context, destination connection.Co
 }
 
 func MySQLDumpArgs(source connection.Connection, file string) []string {
-	args := []string{"--routines", "--events", "--triggers", "--single-transaction"}
+	// Tablespaces need the PROCESS privilege, which application users lack.
+	args := []string{"--routines", "--events", "--triggers", "--single-transaction", "--no-tablespaces"}
 	args = appendMySQLConnectionArgs(args, source)
 	return append(args, "--result-file="+file, source.Database)
 }

@@ -307,7 +307,7 @@ dbs connections add <name>
 dbs connections edit <name>
 dbs connections add <name> --project <project>
 dbs connections add <name> --scope project
-dbs connections add <name> --ssh-host <host-or-alias> [--ssh-user <user>] [--ssh-port <port>] [--ssh-key <path>] [--ssh-internal-host <database-host>]
+dbs connections add <name> --ssh-host <host-or-alias> [--ssh-user <user>] [--ssh-port <port>] [--ssh-key <path>] [--ssh-internal-host <database-host>] [--ssh-docker]
 dbs connections edit <name> --no-ssh
 ```
 
@@ -329,6 +329,9 @@ server. Omitted SSH user, port, and identity use OpenSSH defaults and
 `~/.ssh/config`. SSH flags replace the existing SSH settings; an edit without
 SSH flags preserves them. `--no-ssh` removes tunneling. The interactive add/edit
 menu also offers these transport settings. See [SSH tunnels](configuration.md#ssh-tunnels).
+`--ssh-docker` finds a database running in Docker on the SSH server, such as in
+Dokploy, by its service or container name. See
+[Docker and Dokploy databases](configuration.md#docker-and-dokploy-databases).
 At the edit prompt, an empty URL keeps the existing value, allowing SSH settings
 to change without re-entering database credentials.
 

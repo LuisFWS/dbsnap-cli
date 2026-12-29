@@ -196,6 +196,7 @@ in `.dbsync.yml`, where the URL must remain an `op://` reference.
 | `port` | No | SSH server port, `1`–`65535`; inherits OpenSSH configuration or `22`. Independent of the database port. |
 | `identity_file` | No | Path to an SSH identity, with `~/` expansion. Omit to use configured identities or an agent. Private key contents and SSH passwords are not accepted. |
 | `internal_host` | No | Database host as seen from the SSH server. Overrides only the tunnel destination; the original URL and 1Password reference remain unchanged. The database port still comes from the URL. |
+| `docker` | No | `true` treats the database host as a Docker Swarm service or container name on the SSH server. See [Docker and Dokploy databases](#docker-and-dokploy-databases). |
 
 When a saved URL uses a public hostname but the database listens on the SSH
 server's loopback interface, set `ssh.internal_host: 127.0.0.1` or pass
@@ -236,6 +237,42 @@ Keep its interactive terminal open while using DBX, then press Enter to close
 the tunnel. Closing the tunnel disconnects that DBX connection. This command
 requires an interactive terminal for SSH profiles because DBX's connection deep
 link does not accept SSH configuration.
+
+#### Docker and Dokploy databases
+
+A database running in Docker without a published port, as in Dokploy, has an
+internal address that can change whenever its container is recreated. Set
+`docker: true` to look up the current address on every connection. Nothing is
+installed on the server and no database port is exposed.
+
+Copy the *Internal Connection URL* from the database page in Dokploy as the
+profile URL, and set the SSH server that runs the database:
+
+```yaml
+projects:
+  my-app:
+    connections:
+      production:
+        url: "mysql://dbuser:password@my-app-mysql-abc123:3306/app"
+        ssh:
+          host: my-ssh-alias
+          docker: true
+```
+
+```bash
+dbs connections add production --ssh-host my-ssh-alias --ssh-docker
+```
+
+Requirements and limits:
+
+- The SSH user must be able to run `docker` on the server.
+- `ssh.host` must be the server where the database container runs. In a Docker
+  Swarm with several servers, use the one running that database.
+- The host in the URL, or `internal_host` when set, must be the exact Swarm
+  service or container name. IP addresses and `localhost` are rejected.
+- Exactly one running container must match.
+- Use the container port in the URL, usually `3306` or `5432`, not a previously
+  published external port.
 
 ### `projects`
 

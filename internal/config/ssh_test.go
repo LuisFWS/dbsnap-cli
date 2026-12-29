@@ -21,7 +21,7 @@ func TestSSHProfilesRoundTripAndProjectOverride(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, profile, effective.Connections["production"])
 	profile.URL = "op://Private/App/database_url"
-	profile.SSH = &connection.SSHConfig{Host: "other-bastion", InternalHost: "127.0.0.1"}
+	profile.SSH = &connection.SSHConfig{Host: "other-bastion", InternalHost: "app-db", Docker: true}
 	require.NoError(t, WriteProject(projectPath, ProjectFile{Project: "app", Connections: map[string]ConnectionProfile{"production": profile}}))
 	effective, err = Load(globalPath, projectPath)
 	require.NoError(t, err)

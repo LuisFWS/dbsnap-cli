@@ -10,6 +10,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,7 +66,7 @@ func TestOpenSSHForwardingAndCleanup(t *testing.T) {
 	require.NoError(t, err)
 	sshPort := listener.Addr().(*net.TCPAddr).Port
 	listener.Close()
-	configuration := fmt.Sprintf("Port %d\nListenAddress 127.0.0.1\nHostKey %s\nPidFile %s\nAuthorizedKeysFile %s.pub\nStrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\nPermitRootLogin yes\nAllowTcpForwarding yes\n", sshPort, hostKey, filepath.Join(directory, "pid"), key)
+	configuration := fmt.Sprintf("Port %d\nListenAddress 127.0.0.1\nHostKey %s\nPidFile %s\nAuthorizedKeysFile %s.pub\nStrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\nPermitRootLogin yes\nAllowTcpForwarding yes\nSetEnv PATH=%s:/usr/bin:/bin\n", sshPort, hostKey, filepath.Join(directory, "pid"), key, directory)
 	configPath := filepath.Join(directory, "sshd_config")
 	require.NoError(t, os.WriteFile(configPath, []byte(configuration), 0o600))
 	log, err := os.Create(filepath.Join(directory, "sshd.log"))
@@ -137,10 +138,30 @@ func TestOpenSSHForwardingAndCleanup(t *testing.T) {
 		require.Equal(t, "through SSH", string(data))
 		client.Close()
 	}
+	// Docker lookup runs over the same authenticated master before forwarding.
+	fakeDocker := filepath.Join(directory, "docker")
+	id := strings.Repeat("a", 64)
+	require.NoError(t, os.WriteFile(fakeDocker, []byte("#!/bin/sh\ncase \"$1 $2\" in\n'ps -q') echo "+id+";;\n'network ls') echo net;;\n'network inspect') echo '{\""+id+"\":{\"IPv4Address\":\"127.0.0.1/8\"}}';;\nesac\n"), 0o700))
+	dockerValue := value
+	dockerConfig := *value.SSH
+	dockerConfig.Docker = true
+	dockerValue.SSH, dockerValue.Host = &dockerConfig, "app-db"
+	dockerForwarded, closeDocker, err := Open(ctx, dockerValue)
+	require.NoError(t, err)
+	client, err := net.DialTimeout("tcp", net.JoinHostPort(dockerForwarded.Host, dockerForwarded.Port), time.Second)
+	require.NoError(t, err)
+	require.NoError(t, client.SetDeadline(time.Now().Add(3*time.Second)))
+	_, err = client.Write([]byte("docker"))
+	require.NoError(t, err)
+	data := make([]byte, len("docker"))
+	_, err = io.ReadFull(client, data)
+	require.NoError(t, err)
+	client.Close()
+	closeDocker()
 	cancel()
 	closeTunnel()
 	closeTunnel()
-	client, err := net.DialTimeout("tcp", address, time.Second)
+	client, err = net.DialTimeout("tcp", address, time.Second)
 	if client != nil {
 		client.Close()
 	}

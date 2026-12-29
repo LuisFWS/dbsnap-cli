@@ -34,6 +34,13 @@ func TestSSHInternalHostOverridesOnlyTunnelDestination(t *testing.T) {
 	}
 }
 
+func TestSSHDockerRequiresContainerName(t *testing.T) {
+	require.NoError(t, (SSHConfig{Host: "server", Docker: true}).Validate())
+	require.NoError(t, (SSHConfig{Host: "server", Docker: true, InternalHost: "app-mysql_1.db"}).Validate())
+	require.Error(t, (SSHConfig{Host: "server", Docker: true, InternalHost: "127.0.0.1"}).Validate())
+	require.Error(t, (SSHConfig{Host: "server", Docker: true, InternalHost: "db;reboot"}).Validate())
+}
+
 func TestSSHForwardAddressUsesDatabasePortAndIPv6(t *testing.T) {
 	for _, test := range []struct {
 		driver Driver

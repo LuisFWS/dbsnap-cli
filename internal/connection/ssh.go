@@ -3,6 +3,7 @@ package connection
 import (
 	"errors"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -14,6 +15,18 @@ type SSHConfig struct {
 	User         string `yaml:"user,omitempty"`
 	IdentityFile string `yaml:"identity_file,omitempty"`
 	InternalHost string `yaml:"internal_host,omitempty"`
+	// Docker treats the database host as a Swarm service or container name,
+	// whose current address is looked up on the SSH server.
+	Docker bool `yaml:"docker,omitempty"`
+}
+
+var dockerNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+
+func ValidateDockerName(name string) error {
+	if !dockerNamePattern.MatchString(name) || net.ParseIP(name) != nil || name == "localhost" {
+		return errors.New("with Docker enabled, the database host must be a Docker service or container name")
+	}
+	return nil
 }
 
 func (ssh SSHConfig) Validate() error {
@@ -33,6 +46,9 @@ func (ssh SSHConfig) Validate() error {
 	if ssh.InternalHost != "" {
 		if _, err := (Connection{Host: ssh.InternalHost, Port: "1"}).ForwardAddress(); err != nil {
 			return err
+		}
+		if ssh.Docker {
+			return ValidateDockerName(ssh.InternalHost)
 		}
 	}
 	return nil

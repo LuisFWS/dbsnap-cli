@@ -143,6 +143,10 @@ Enter the database URL using its host and port as seen from the SSH server
 key or agent, including 1Password. Snapshot, pull, and remote restore manage
 the tunnel automatically. See [SSH configuration](docs/configuration.md#ssh-tunnels).
 
+For a database running in Docker without a published port, such as in Dokploy,
+use its internal connection URL and add `--ssh-docker`. See
+[Docker and Dokploy databases](docs/configuration.md#docker-and-dokploy-databases).
+
 ### 3. Configure the local database
 
 Laravel uses the standard variables from the selected root `.env`:
