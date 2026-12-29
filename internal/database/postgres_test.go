@@ -10,6 +10,48 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestPostgresPingUsesConfiguredDatabaseAndConnectionPolicy(t *testing.T) {
+	runner := &recordingRunner{}
+	client := PostgresClient{Runner: runner, Psql: "/postgres/18/bin/psql"}
+	value := connection.Connection{
+		Driver: connection.DriverPostgres, Host: "127.0.0.1", OriginalHost: "db.example.com", Port: "15432",
+		Database: "app", Username: "user", Password: "secret", URLParams: "sslmode=verify-full&connect_timeout=5",
+	}
+
+	require.NoError(t, client.Ping(context.Background(), value))
+
+	require.Len(t, runner.calls, 1)
+	require.Equal(t, "/postgres/18/bin/psql", runner.calls[0].name)
+	require.Equal(t, []string{
+		"--no-psqlrc", "--no-password", "--set=ON_ERROR_STOP=1",
+		"--host=db.example.com", "--port=15432", "--username=user", "--dbname=app", "--command=SELECT 1",
+	}, runner.calls[0].args)
+	require.Contains(t, runner.calls[0].environment, "PGPASSWORD=secret")
+	require.Contains(t, runner.calls[0].environment, "PGHOSTADDR=127.0.0.1")
+	require.Contains(t, runner.calls[0].environment, "PGSSLMODE=verify-full")
+	require.Contains(t, runner.calls[0].environment, "PGCONNECT_TIMEOUT=5")
+}
+
+func TestPostgresPingPropagatesConnectionFailure(t *testing.T) {
+	runner := &recordingRunner{failAt: 1}
+	client := PostgresClient{Runner: runner}
+	value := connection.Connection{Driver: connection.DriverPostgres, Host: "localhost", Database: "app"}
+
+	require.ErrorContains(t, client.Ping(context.Background(), value), "failed")
+	require.Len(t, runner.calls, 1)
+}
+
+func TestPostgresPingRejectsInvalidConnectionPolicy(t *testing.T) {
+	runner := &recordingRunner{}
+	client := PostgresClient{Runner: runner}
+	value := connection.Connection{
+		Driver: connection.DriverPostgres, Host: "localhost", Database: "app", URLParams: "sslmode=invalid",
+	}
+
+	require.ErrorContains(t, client.Ping(context.Background(), value), "sslmode is invalid")
+	require.Empty(t, runner.calls)
+}
+
 func TestPostgresDumpUsesCustomFormat(t *testing.T) {
 	args := PostgresDumpArgs(connection.Connection{
 		Driver: connection.DriverPostgres, Host: "localhost", Port: "5432",

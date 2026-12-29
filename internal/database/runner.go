@@ -17,6 +17,7 @@ type Runner interface {
 }
 
 type Client interface {
+	Ping(context.Context, connection.Connection) error
 	Dump(context.Context, connection.Connection, string) error
 	Restore(context.Context, connection.Connection, string, RestoreOptions) error
 }

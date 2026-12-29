@@ -18,6 +18,10 @@ import (
 
 type snapshotFakeClient struct{}
 
+func (snapshotFakeClient) Ping(context.Context, connection.Connection) error {
+	return nil
+}
+
 func (snapshotFakeClient) Dump(_ context.Context, _ connection.Connection, path string) error {
 	return os.WriteFile(path, []byte("local snapshot"), 0o600)
 }

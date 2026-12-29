@@ -47,11 +47,30 @@ func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, 
 	if profile == "" {
 		return errors.New("source profile is required; configure default_source or pass a profile")
 	}
-	source, err := runtime.resolveProfile(env.effective, profile)
+	local, err := runtime.resolveLocal(env)
 	if err != nil {
 		return err
 	}
-	local, err := runtime.resolveLocal(env)
+	engine := runtime.engine(env, profile)
+	fmt.Fprintln(runtime.Out, "Checking local database connection...")
+	if local.Driver == connection.DriverPostgres && runtime.Clients == nil {
+		safetyPrepared, err := runtime.preparePostgresDump(ctx, env.effective, local)
+		if err != nil {
+			return fmt.Errorf("could not verify the local database; check that its service is running and its configuration is correct before pulling: %w", err)
+		}
+		engine.SafetyClients = safetyPrepared.Factory
+		setPostgresSafetyMetadata(&engine.SafetyMetadata, safetyPrepared)
+	} else {
+		client, err := engine.Clients(local.Driver)
+		if err != nil {
+			return fmt.Errorf("local database client is unavailable: %w", err)
+		}
+		if err := client.Ping(ctx, local); err != nil {
+			return fmt.Errorf("could not verify the local database; check that its service is running and its configuration is correct before pulling: %w", err)
+		}
+	}
+	fmt.Fprintln(runtime.Out, "Local database connection verified.")
+	source, err := runtime.resolveProfile(env.effective, profile)
 	if err != nil {
 		return err
 	}
@@ -61,7 +80,6 @@ func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, 
 		return err
 	}
 	defer closeTunnel()
-	engine := runtime.engine(env, profile)
 	var safetyBackup snapshot.Record
 	if onSafetyBackup != nil || deleteLocalBackupAfterRestore {
 		announceSafetyBackup := engine.OnSafetyBackup
@@ -84,15 +102,9 @@ func (runtime *Runtime) runPull(ctx context.Context, profile string, assumeYes, 
 		if err != nil {
 			return err
 		}
-		safetyPrepared, err := runtime.preparePostgresDump(ctx, env.effective, local)
-		if err != nil {
-			return err
-		}
 		engine.DumpClients = dumpPrepared.Factory
 		engine.RestoreClients = restorePrepared.Factory
-		engine.SafetyClients = safetyPrepared.Factory
 		setPostgresSnapshotMetadata(&engine.Metadata, dumpPrepared)
-		setPostgresSafetyMetadata(&engine.SafetyMetadata, safetyPrepared)
 		runtime.printLocalPostgresCompatibilityWarning(snapshot.Record{Metadata: sourceMetadata}, restorePrepared.Server)
 	} else {
 		engine.Metadata.ClientVersion = database.DumpClientVersion(ctx, source.Driver)

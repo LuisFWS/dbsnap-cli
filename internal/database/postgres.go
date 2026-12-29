@@ -16,6 +16,20 @@ type PostgresClient struct {
 	Psql      string
 }
 
+func (client PostgresClient) Ping(ctx context.Context, value connection.Connection) error {
+	if value.Driver != connection.DriverPostgres {
+		return errors.New("PostgreSQL client received an incompatible connection")
+	}
+	environment, err := postgresEnvironment(value)
+	if err != nil {
+		return err
+	}
+	args := []string{"--no-psqlrc", "--no-password", "--set=ON_ERROR_STOP=1"}
+	args = appendConnectionArgs(args, value)
+	args = append(args, "--dbname="+value.Database, "--command=SELECT 1")
+	return client.Runner.Run(ctx, client.command(client.Psql, "psql"), args, environment, nil)
+}
+
 func (client PostgresClient) Dump(ctx context.Context, source connection.Connection, file string) error {
 	if source.Driver != connection.DriverPostgres {
 		return errors.New("PostgreSQL client received an incompatible connection")

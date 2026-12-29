@@ -14,6 +14,18 @@ type MySQLClient struct {
 	LookPath func(string) (string, error)
 }
 
+func (client MySQLClient) Ping(ctx context.Context, value connection.Connection) error {
+	if value.Driver != connection.DriverMySQL && value.Driver != connection.DriverMariaDB {
+		return errors.New("MySQL client received an incompatible connection")
+	}
+	name, err := client.findFirst("mariadb", "mysql")
+	if err != nil {
+		return errors.New("neither mariadb nor mysql is installed")
+	}
+	args := append(appendMySQLConnectionArgs(nil, value), "--connect-timeout=5", "--execute=DO 1", value.Database)
+	return client.Runner.Run(ctx, name, args, passwordEnv("MYSQL_PWD", value.Password), nil)
+}
+
 func (client MySQLClient) Dump(ctx context.Context, source connection.Connection, file string) error {
 	if source.Driver != connection.DriverMySQL && source.Driver != connection.DriverMariaDB {
 		return errors.New("MySQL client received an incompatible connection")
